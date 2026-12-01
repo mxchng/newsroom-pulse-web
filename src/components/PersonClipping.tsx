@@ -28,7 +28,7 @@ export function PersonClipping({ person, desk, stories, tasks, activity, now, on
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const load = person.isStaff ? loadFor(person, tasks) : null;
+  const load = person.capacity != null ? loadFor(person, tasks) : null;
   const weeks = weeklyPoints(person.id, activity, now);
   const mine = tasks
     .filter((t) => t.assigneeId === person.id)
@@ -51,7 +51,7 @@ export function PersonClipping({ person, desk, stories, tasks, activity, now, on
         </div>
         <h2 className="clipping__headline">{person.name}</h2>
         <div className="clipping__byline">
-          {load ? `${load.open.length} open task${load.open.length === 1 ? '' : 's'} tonight` : 'Contributor · no nightly load'}
+          {load ? `${load.open.length} open task${load.open.length === 1 ? '' : 's'} tonight` : 'No nightly load'}
         </div>
 
         {load && (

@@ -21,8 +21,8 @@ const DESKS: Desk[] = [
   { id: 'multimedia', name: 'Multimedia', kind: 'support', sort: 8 },
 ];
 
-// 12 staff with a nightly capacity (in points: S=1, M=2, L=3), plus reporters
-// who show up as bylines and source tasks but don't get a load bar.
+// 12 editors and photographers with a nightly capacity (in points: S=1, M=2, L=3),
+// plus reporters, who get a smaller capacity for their own sourcing work.
 const PEOPLE: Person[] = [
   { id: 'lena', name: 'Lena Park', role: 'Editor-in-chief', deskId: 'masthead', isStaff: true, capacity: 8 },
   { id: 'ava', name: 'Ava Thompson', role: 'Managing editor', deskId: 'masthead', isStaff: true, capacity: 8 },
@@ -36,16 +36,16 @@ const PEOPLE: Person[] = [
   { id: 'emmi', name: 'Emmi Walsh', role: 'Photo editor', deskId: 'multimedia', isStaff: true, capacity: 6 },
   { id: 'taylor', name: 'Taylor Moore', role: 'Photographer', deskId: 'multimedia', isStaff: true, capacity: 5 },
   { id: 'rosa', name: 'Rosa Lin', role: 'Photographer', deskId: 'multimedia', isStaff: true, capacity: 5 },
-  { id: 'jamie', name: 'Jamie Lee', role: 'Reporter', deskId: 'city', isStaff: false, capacity: null },
-  { id: 'ana', name: 'Ana Ruiz', role: 'Reporter', deskId: 'campus', isStaff: false, capacity: null },
-  { id: 'theo', name: 'Theo Grant', role: 'Reporter', deskId: 'campus', isStaff: false, capacity: null },
-  { id: 'chris', name: 'Chris Wong', role: 'Reporter', deskId: 'campus', isStaff: false, capacity: null },
-  { id: 'jordan', name: 'Jordan Reyes', role: 'Reporter', deskId: 'city', isStaff: false, capacity: null },
-  { id: 'sofia', name: 'Sofia Haddad', role: 'Reporter', deskId: 'city', isStaff: false, capacity: null },
-  { id: 'elena', name: 'Elena Novak', role: 'Reporter', deskId: 'investigations', isStaff: false, capacity: null },
-  { id: 'grace', name: 'Grace Kim', role: 'Critic', deskId: 'arts', isStaff: false, capacity: null },
-  { id: 'maya', name: 'Maya Patel', role: 'Reporter', deskId: 'sports', isStaff: false, capacity: null },
-  { id: 'noah', name: 'Noah Brooks', role: 'Reporter', deskId: 'sports', isStaff: false, capacity: null },
+  { id: 'jamie', name: 'Jamie Lee', role: 'Reporter', deskId: 'city', isStaff: false, capacity: 4 },
+  { id: 'ana', name: 'Ana Ruiz', role: 'Reporter', deskId: 'campus', isStaff: false, capacity: 4 },
+  { id: 'theo', name: 'Theo Grant', role: 'Reporter', deskId: 'campus', isStaff: false, capacity: 4 },
+  { id: 'chris', name: 'Chris Wong', role: 'Reporter', deskId: 'campus', isStaff: false, capacity: 4 },
+  { id: 'jordan', name: 'Jordan Reyes', role: 'Reporter', deskId: 'city', isStaff: false, capacity: 4 },
+  { id: 'sofia', name: 'Sofia Haddad', role: 'Reporter', deskId: 'city', isStaff: false, capacity: 4 },
+  { id: 'elena', name: 'Elena Novak', role: 'Reporter', deskId: 'investigations', isStaff: false, capacity: 4 },
+  { id: 'grace', name: 'Grace Kim', role: 'Critic', deskId: 'arts', isStaff: false, capacity: 4 },
+  { id: 'maya', name: 'Maya Patel', role: 'Reporter', deskId: 'sports', isStaff: false, capacity: 4 },
+  { id: 'noah', name: 'Noah Brooks', role: 'Reporter', deskId: 'sports', isStaff: false, capacity: 4 },
 ];
 
 const DESK_EDITOR: Record<string, string> = {

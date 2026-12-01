@@ -114,9 +114,7 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
   const selected = selectedId ? snap.stories.find((s) => s.id === selectedId) ?? null : null;
   const selectedPerson = !selected && selectedPersonId ? snap.people.find((p) => p.id === selectedPersonId) ?? null : null;
   const activeStory = activeId ? snap.stories.find((s) => s.id === activeId) ?? null : null;
-  const blockedCount = snap.stories.filter((s) => isBlocked(s, snap.tasks)).length;
-  const dueSoon = snap.stories.filter((s) => hoursUntil(s.nextDeadline, now) < 2).length;
-  const staff = snap.people.filter((p) => p.isStaff)
+  const staff = snap.people.filter((p) => p.capacity != null)
     .map((p) => ({ p, load: loadFor(p, snap.tasks) }))
     .sort((a, b) => b.load.ratio - a.load.ratio);
   const overCount = staff.filter((s) => s.load.state === 'over').length;
@@ -232,9 +230,6 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
             <header className="main__head">
               <div>
                 <h1 className="main__title">Newsroom Map</h1>
-                <p className="main__sub">
-                  The floor tonight · {snap.stories.length} stories · <span className="txt-blocked">{blockedCount} blocked</span> · {dueSoon} due in under 2 hours
-                </p>
               </div>
               <div className="strings-toggle" role="group" aria-label="Which strings to show">
                 <span className="strings-toggle__label">Show strings</span>

@@ -191,7 +191,7 @@ export function DependencyWeb({ story, storyTasks: unordered, allTasks, people, 
       {/* people */}
       {placedPeople.map(({ person, angle, role }) => {
         const p = at(angle, R2);
-        const load = person.isStaff ? loadFor(person, allTasks) : null;
+        const load = person.capacity != null ? loadFor(person, allTasks) : null;
         const selected = selectedPersonId === person.id;
         const up = Math.sin(rad(angle)) < -0.25; // label above the dot in the top half
         return (

@@ -3,11 +3,11 @@
 // always shows what the app is actually using.
 
 import { useEffect, useState } from 'react';
-import { PAGE_H, PAGE_W } from '../components/NewsroomMap';
+import { PAGE_H, PAGE_W, PageArt } from '../components/NewsroomMap';
 import { DeskFlag, LoadBar, Pips, StageFlag, StatusFlag, TaskIcon, UrgencyChip } from '../components/ui';
 import type { TaskType, Weight } from '../data/types';
 import { STAGES, STATUS_LABEL, TASK_LABEL, TASK_STATUSES } from '../data/types';
-import { formatCountdown, URGENCY_LABEL, urgencyOf, type Urgency } from '../lib/logic';
+import { URGENCY_LABEL, type Urgency } from '../lib/logic';
 
 function useToken(name: string) {
   const [v, setV] = useState('');
@@ -29,30 +29,17 @@ const URGENCIES: [Urgency, number][] = [['now', 1.2], ['soon', 4], ['today', 12]
 const WEIGHTS: Weight[] = ['S', 'M', 'L'];
 const TASKS: TaskType[] = ['photo', 'source', 'factcheck', 'edit'];
 
-// A story as drawn on the floor: a newspaper page. Every page is the same size;
-// the countdown color carries the urgency.
-function PageSwatch({ hours, deskId = 'city', slug = 'OFF-CAMPUS-HOUSING', blocked = false, box = 96 }: {
+// A story as drawn on the floor (the same component the map uses), enlarged.
+// Every page is the same size; the countdown color carries the urgency.
+function PageSwatch({ hours, deskId = 'city', slug = 'OFF-CAMPUS-HOUSING', blocked = false, box = 104 }: {
   hours: number; deskId?: string; slug?: string; blocked?: boolean; box?: number;
 }) {
-  const w = PAGE_W * 1.5;
-  const h = PAGE_H * 1.5;
-  const x = box / 2 - w / 2;
-  const y = box / 2 - h / 2;
-  const band = 12;
-  const color = `var(--desk-${deskId})`;
-  const lines = slug.split('-').map((p, i, a) => (i < a.length - 1 ? `${p}-` : p));
+  const zoom = 1.6;
+  const v = box / zoom;
   return (
-    <svg width={box} height={box} aria-hidden="true">
-      {blocked && <rect x={x - 6} y={y - 6} width={w + 12} height={h + 12} rx={6} className="article__blocked" />}
-      <rect x={x + 3} y={y + 3} width={w} height={h} rx={3} className="article__sheet" />
-      <rect x={x} y={y} width={w} height={h} rx={3} className="article__page" style={{ stroke: color }} />
-      <path d={`M${x} ${y + band} V${y + 3} Q${x} ${y} ${x + 3} ${y} H${x + w - 3} Q${x + w} ${y} ${x + w} ${y + 3} V${y + band} Z`}
-        className="article__band" style={{ fill: color }} />
-      {lines.map((l, i) => (
-        <text key={i} x={box / 2} y={y + band + 14 + i * 10.5} className="article__slug" style={{ fontSize: 9 }}>{l}</text>
-      ))}
-      <text x={box / 2} y={y + band + 16 + lines.length * 10.5} className="article__time"
-        style={{ fontSize: 9, fill: `var(--urgency-${urgencyOf(hours)})` }}>{formatCountdown(hours)}</text>
+    <svg width={box} height={box} viewBox={`${-v / 2} ${-v / 2} ${v} ${v}`} aria-hidden="true">
+      {blocked && <rect x={-PAGE_W / 2 - 4.5} y={-PAGE_H / 2 - 4.5} width={PAGE_W + 9} height={PAGE_H + 9} rx={7} className="article__blocked" />}
+      <PageArt slug={slug} deskId={deskId} hours={hours} />
     </svg>
   );
 }
@@ -108,7 +95,7 @@ export function StylesPage() {
         <h2>The floor &amp; strings</h2>
         <p className="sg__note">The map is drawn as the newsroom floor. Strings run from a story to whoever it is waiting on.</p>
         <div className="sg__grid">
-          {['--floor', '--furniture', '--board', '--glass'].map((t) => (
+          {['--floor', '--board', '--glass'].map((t) => (
             <div key={t} className="swatch">
               <span className="swatch__chip swatch__chip--outlined" style={{ background: `var(${t})` }} />
               <Token name={t} />

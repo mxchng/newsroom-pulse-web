@@ -47,9 +47,10 @@ The map carries over the phone prototype's idea: the app looks like the newsroom
 
 - **Print islands** (Campus, City, Investigations, Arts & Entertainment, Sports): reporters sit along the top, the desk editor at the head. A story sits in the **Reporting** half while the reporter has it and in the **Desk edit** half once the editor has it.
 - **Copy desk**: the horseshoe ("the rim") with the copy chief and copy editor. Stories being copy edited sit inside it.
-- **Front-page board**: stories ready to publish are pinned here, next to the managing editor and the EIC's glass office.
-- **Multimedia**: the photo editor and photographers.
-- Every staff seat has a load bar (ok / near / over capacity).
+- **Front-page board**: stories ready to publish are pinned here, between the managing editor's and the EIC's glass offices.
+- **Multimedia**: the photo editor and photographers, in their own office.
+- **Stories** are drawn as small newspaper pages (desk-colored masthead, slug as the headline, a few lines of body text, the countdown at the foot). Every page is the same size and pages sit in rows, most urgent first.
+- Everyone on the floor has a load bar (ok / near / over capacity): editors, photographers, copy editors and reporters.
 - **Strings** run from a story to whoever it's waiting on: dashed red = not accepted yet, a knot = blocked, solid ink with a check = accepted. Thickness = task weight. The toggle shows blocked only (default), everything not yet accepted, or all; hovering a story always shows its strings.
 
 So a story's stage is simply where it is on the floor: `reporting` → `desk` → `copy` → `ready`, and handing it off means moving it to the next spot.

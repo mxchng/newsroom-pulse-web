@@ -24,7 +24,7 @@ export const MAP_H = 652;
 export const PAGE_W = 42;
 export const PAGE_H = 52;
 const GAP_X = 6;
-const GAP_Y = 8;
+const GAP_Y = 6;
 
 type Rect = { x: number; y: number; w: number; h: number };
 type Pt = { x: number; y: number };
@@ -45,7 +45,7 @@ const EIC: Rect = { x: 16, y: 16, w: 196, h: 166 };
 const ME: Rect = { x: 226, y: 16, w: 150, h: 166 };
 
 function island(r: Rect) {
-  const table = { x: r.x + 8, y: r.y + 50, w: r.w - 74, h: r.h - 60 };
+  const table = { x: r.x + 8, y: r.y + 56, w: r.w - 74, h: r.h - 64 };
   const split = table.x + table.w * 0.6;
   // Where pages go: inside each half of the table, clear of the desk stripe on
   // the left and the REPORTING / DESK EDIT labels along the bottom.
@@ -57,7 +57,7 @@ function island(r: Rect) {
     reporting: { x: table.x + 12, y: top, w: split - 6 - (table.x + 12), h },
     desk: { x: split + 6, y: top, w: table.x + table.w - 8 - (split + 6), h },
     editorSeat: { x: r.x + r.w - 30, y: table.y + table.h / 2 - 8 },
-    reporterSeat: (i: number) => ({ x: table.x + 28 + i * 48, y: table.y - 12 }),
+    reporterSeat: (i: number) => ({ x: table.x + 28 + i * 48, y: table.y - 18 }),
   };
 }
 const COPY_INNER: Rect = { x: COPY.x + 78, y: COPY.y + 74, w: 184, h: 122 };
@@ -95,12 +95,12 @@ function seatMap(people: Person[]): Map<string, Pt> {
   const reporterIndex: Record<string, number> = {};
   let photographers = 0;
   for (const p of people) {
-    if (p.role === 'Editor-in-chief') seats.set(p.id, { x: EIC.x + 98, y: EIC.y + 92 });
-    else if (p.role === 'Managing editor') seats.set(p.id, { x: ME.x + 75, y: ME.y + 78 });
+    if (p.role === 'Editor-in-chief') seats.set(p.id, { x: EIC.x + EIC.w / 2, y: EIC.y + 88 });
+    else if (p.role === 'Managing editor') seats.set(p.id, { x: ME.x + ME.w / 2, y: ME.y + 88 });
     else if (p.deskId === 'copy') seats.set(p.id, p.role === 'Copy chief' ? { x: COPY.x + 24, y: COPY.y + 132 } : { x: COPY.x + COPY.w - 24, y: COPY.y + 132 });
     else if (p.deskId === 'multimedia') {
       const i = p.role === 'Photo editor' ? 0 : 1 + photographers++;
-      seats.set(p.id, { x: MM.x + 58 + i * 88, y: MM.y + 80 });
+      seats.set(p.id, { x: MM.x + 59 + i * 88, y: MM.y + 88 });
     } else if (ISLANDS[p.deskId]) {
       const isl = island(ISLANDS[p.deskId]);
       if (p.role.endsWith('editor')) seats.set(p.id, isl.editorSeat);
@@ -244,7 +244,6 @@ export function NewsroomMap(props: MapProps) {
     (stringMode === 'waiting' && th.task.status !== 'active') ||
     th.task.status === 'blocked');
   const count = (stage: Stage, deskId?: string) => stories.filter((s) => s.stage === stage && (!deskId || s.deskId === deskId)).length;
-  const deskStories = (deskId: string) => stories.filter((s) => s.deskId === deskId && (s.stage === 'reporting' || s.stage === 'desk')).length;
 
   return (
     <div className="map floor" style={{ aspectRatio: `${MAP_W} / ${MAP_H}` }}>
@@ -257,28 +256,22 @@ export function NewsroomMap(props: MapProps) {
         <rect width={MAP_W} height={MAP_H} className="floor__bg" />
         <rect width={MAP_W} height={MAP_H} fill="url(#carpet)" />
 
-        {/* EIC's glass office */}
-        <g>
-          <rect x={EIC.x} y={EIC.y} width={EIC.w} height={EIC.h} rx={6} className="floor__glass" />
-          <rect x={EIC.x + 4} y={EIC.y + 4} width={EIC.w - 8} height={EIC.h - 8} rx={4} className="floor__glass-inner" />
-          <text x={EIC.x + 14} y={EIC.y + 24} className="floor__label">EDITOR-IN-CHIEF</text>
-          <rect x={EIC.x + 48} y={EIC.y + 124} width={100} height={22} rx={4} className="floor__furniture" />
-        </g>
-        {/* Managing editor */}
-        <g>
-          <text x={ME.x + 8} y={ME.y + 24} className="floor__label">MANAGING EDITOR</text>
-          <rect x={ME.x + 25} y={ME.y + 124} width={100} height={22} rx={4} className="floor__furniture" />
-        </g>
+        {/* Offices: editor-in-chief, managing editor and the photo desk, boxed the same way */}
+        {[
+          { r: EIC, label: 'EDITOR-IN-CHIEF' },
+          { r: ME, label: 'MANAGING EDITOR' },
+          { r: MM, label: 'MULTIMEDIA · PHOTO' },
+        ].map(({ r, label }) => (
+          <g key={label}>
+            <rect x={r.x} y={r.y} width={r.w} height={r.h} rx={6} className="floor__glass" />
+            <rect x={r.x + 4} y={r.y + 4} width={r.w - 8} height={r.h - 8} rx={4} className="floor__glass-inner" />
+            <text x={r.x + 14} y={r.y + 24} className="floor__label">{label}</text>
+          </g>
+        ))}
         {/* Front-page board */}
         <g>
           <rect x={READY.x} y={READY.y} width={READY.w} height={READY.h} rx={6} className="floor__board" />
           <text x={READY.x + 14} y={READY.y + 24} className="floor__label floor__label--ink">FRONT PAGE · READY TO PUBLISH</text>
-          <text x={READY.x + READY.w - 14} y={READY.y + 24} className="floor__count" textAnchor="end">{count('ready')} pinned</text>
-        </g>
-        {/* Multimedia */}
-        <g>
-          <text x={MM.x + 8} y={MM.y + 24} className="floor__label">MULTIMEDIA · PHOTO</text>
-          <rect x={MM.x + 16} y={MM.y + 124} width={MM.w - 32} height={22} rx={4} className="floor__furniture" />
         </g>
         {/* Print islands */}
         {desks.map((d) => {
@@ -288,7 +281,6 @@ export function NewsroomMap(props: MapProps) {
           return (
             <g key={d.id}>
               <text x={r.x + 8} y={r.y + 18} className="floor__desk">{d.name}</text>
-              <text x={r.x + r.w - 8} y={r.y + 18} className="floor__count" textAnchor="end">{deskStories(d.id)} on the desk</text>
               <rect x={isl.table.x} y={isl.table.y} width={isl.table.w} height={isl.table.h} rx={14} className="floor__table" style={{ stroke: `var(--desk-${d.id})` }} />
               <rect x={isl.table.x} y={isl.table.y} width={6} height={isl.table.h} rx={3} style={{ fill: `var(--desk-${d.id})` }} />
               <line x1={isl.split} x2={isl.split} y1={isl.table.y + 8} y2={isl.table.y + isl.table.h - 8} className="floor__split" />
@@ -300,7 +292,6 @@ export function NewsroomMap(props: MapProps) {
         {/* Copy desk: the rim */}
         <g>
           <text x={COPY.x + 8} y={COPY.y + 18} className="floor__desk">Copy desk</text>
-          <text x={COPY.x + COPY.w - 8} y={COPY.y + 18} className="floor__count" textAnchor="end">{count('copy')} on the rim</text>
           <path d={`M${COPY.x + 52} ${COPY.y + 200} V${COPY.y + 92} Q${COPY.x + 52} ${COPY.y + 48} ${COPY.x + 96} ${COPY.y + 48} H${COPY.x + COPY.w - 96} Q${COPY.x + COPY.w - 52} ${COPY.y + 48} ${COPY.x + COPY.w - 52} ${COPY.y + 92} V${COPY.y + 200}`}
             className="floor__rim-edge" />
           <path d={`M${COPY.x + 52} ${COPY.y + 200} V${COPY.y + 92} Q${COPY.x + 52} ${COPY.y + 48} ${COPY.x + 96} ${COPY.y + 48} H${COPY.x + COPY.w - 96} Q${COPY.x + COPY.w - 52} ${COPY.y + 48} ${COPY.x + COPY.w - 52} ${COPY.y + 92} V${COPY.y + 200}`}
@@ -385,8 +376,10 @@ function FloorDropZone({ zone, enabled, current, refused }: { zone: DropZone; en
 const Seat = memo(function Seat({ person, at, tasks, you, selected, dim, onSelect }: {
   person: Person; at: Pt; tasks: Task[]; you: boolean; selected: boolean; dim: boolean; onSelect: (p: Person) => void;
 }) {
-  const load = person.isStaff ? loadFor(person, tasks) : null;
+  // Everyone with a capacity gets a load bar (editors, photographers and reporters).
+  const load = person.capacity != null ? loadFor(person, tasks) : null;
   const r = person.isStaff ? 14 : 10;
+  const barW = person.isStaff ? 30 : 22;
   return (
     <g className={`seat ${person.isStaff ? 'seat--staff' : 'seat--reporter'} ${selected ? 'is-selected' : ''} ${dim ? 'is-dim' : ''}`}
       transform={`translate(${at.x} ${at.y})`} data-person={person.id}
@@ -400,9 +393,9 @@ const Seat = memo(function Seat({ person, at, tasks, you, selected, dim, onSelec
       <circle r={r} className="seat__dot" style={{ stroke: `var(--desk-${person.deskId})` }} />
       <text y={person.isStaff ? 3.5 : 3} className={person.isStaff ? 'seat__initials' : 'seat__initials seat__initials--sm'}>{initials(person.name)}</text>
       {load && (
-        <g transform={`translate(-15 ${r + 4})`}>
-          <rect width={30} height={4} rx={2} className="seat__track" />
-          <rect width={30 * Math.min(1, load.ratio)} height={4} rx={2} className={`seat__load seat__load--${load.state}`} />
+        <g transform={`translate(${-barW / 2} ${r + (person.isStaff ? 4 : 3)})`}>
+          <rect width={barW} height={4} rx={2} className="seat__track" />
+          <rect width={barW * Math.min(1, load.ratio)} height={4} rx={2} className={`seat__load seat__load--${load.state}`} />
         </g>
       )}
       {person.isStaff && <text y={r + 20} className="seat__name">{person.name}</text>}
@@ -439,6 +432,49 @@ function slugLines(slug: string, max = SLUG_CHARS, maxLines = 3) {
   return out;
 }
 
+// The page itself, with no behaviour (also drawn on /styles). Looks like the
+// article icons in the Figma prototype: a rounded sheet with a heavy ink outline,
+// a masthead band in the desk's color, the slug as the headline, a few grey lines
+// of body text, and the countdown at the foot in its urgency color.
+const TEXT_LINE = [0.82, 0.66, 0.5];
+export function PageArt({ slug, deskId, hours, pinned = false }: { slug: string; deskId: string; hours: number; pinned?: boolean }) {
+  const w = PAGE_W;
+  const h = PAGE_H;
+  const left = -w / 2;
+  const top = -h / 2;
+  const band = 6;
+  const color = `var(--desk-${deskId})`;
+  const lines = slugLines(slug);
+  const x0 = left + 4.5;
+  const lh = 6.6;
+  const first = top + 15;
+  const last = first + (lines.length - 1) * lh;
+  const timeY = top + h - 5;
+  const bodyStart = last + 4.5;
+  const bodyEnd = timeY - 7.5;
+  const bodyLines = Math.max(0, Math.min(3, Math.floor((bodyEnd - bodyStart) / 4.2) + 1));
+  return (
+    <>
+      <rect x={left} y={top} width={w} height={h} rx={4} className="article__page" />
+      <path d={`M${left} ${top + band} V${top + 4} Q${left} ${top} ${left + 4} ${top} H${left + w - 4} Q${left + w} ${top} ${left + w} ${top + 4} V${top + band} Z`}
+        className="article__band" style={{ fill: color }} />
+      <line x1={left + 4} x2={left + w - 4} y1={top + band + 2.5} y2={top + band + 2.5} className="article__rule" />
+      {lines.map((line, i) => (
+        <text key={i} x={x0} y={first + i * lh} className="article__slug">{line}</text>
+      ))}
+      {Array.from({ length: bodyLines }, (_, i) => (
+        <line key={i} x1={x0} x2={x0 + (w - 9) * TEXT_LINE[i]} y1={bodyStart + i * 4.2} y2={bodyStart + i * 4.2} className="article__text" />
+      ))}
+      <text x={x0} y={timeY} className="article__time" style={{ fill: `var(--urgency-${urgencyOf(hours)})` }}>
+        {formatCountdown(hours)}
+      </text>
+      <rect x={left} y={top} width={w} height={h} rx={4} className="article__tint" style={{ fill: color }} />
+      <rect x={left} y={top} width={w} height={h} rx={4} className="article__outline" />
+      {pinned && <circle cy={top + 1} r={3.2} className="article__pin" />}
+    </>
+  );
+}
+
 // A story on the floor is drawn as a newspaper page (as in the Figma prototype):
 // a masthead band in the desk's color, the slug, and the countdown in its urgency
 // color. Hover, tap-to-preview and click work as before, and the page can be
@@ -457,14 +493,7 @@ const Article = memo(function Article({ p, selected, preview, dim, onHover, onPr
   const h = PAGE_H;
   const left = -w / 2;
   const top = -h / 2;
-  const band = 8;
-  const lines = slugLines(story.slug);
-  const color = `var(--desk-${story.deskId})`;
-  const u = urgencyOf(hours);
   const rectOf = (el: Element) => el.getBoundingClientRect();
-  const lh = 7.4;
-  const block = lines.length * lh + lh + 1.5; // slug lines + countdown
-  const firstBaseline = top + band + (h - band - block) / 2 + 5.8;
   const ring = blockedTask ? 9 : 4.5;
 
   return (
@@ -493,20 +522,9 @@ const Article = memo(function Article({ p, selected, preview, dim, onHover, onPr
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(story); }
       }}
     >
-      {blockedTask && <rect x={left - 4.5} y={top - 4.5} width={w + 9} height={h + 9} rx={5} className="article__blocked" />}
-      {(selected || preview) && <rect x={left - ring} y={top - ring} width={w + ring * 2} height={h + ring * 2} rx={6} className="article__halo" />}
-      <rect x={left + 2.5} y={top + 2.5} width={w} height={h} rx={2.5} className="article__sheet" />
-      <rect x={left} y={top} width={w} height={h} rx={2.5} className="article__page" style={{ stroke: color }} />
-      <rect x={left} y={top} width={w} height={h} rx={2.5} className="article__tint" style={{ fill: color }} />
-      <path d={`M${left} ${top + band} V${top + 2.5} Q${left} ${top} ${left + 2.5} ${top} H${left + w - 2.5} Q${left + w} ${top} ${left + w} ${top + 2.5} V${top + band} Z`}
-        className="article__band" style={{ fill: color }} />
-      {lines.map((line, i) => (
-        <text key={i} y={firstBaseline + i * lh} className="article__slug">{line}</text>
-      ))}
-      <text y={firstBaseline + lines.length * lh + 1.5} className="article__time" style={{ fill: `var(--urgency-${u})` }}>
-        {formatCountdown(hours)}
-      </text>
-      {story.stage === 'ready' && <circle cy={top + 1} r={3.2} className="article__pin" />}
+      {blockedTask && <rect x={left - 4.5} y={top - 4.5} width={w + 9} height={h + 9} rx={7} className="article__blocked" />}
+      {(selected || preview) && <rect x={left - ring} y={top - ring} width={w + ring * 2} height={h + ring * 2} rx={8} className="article__halo" />}
+      <PageArt slug={story.slug} deskId={story.deskId} hours={hours} pinned={story.stage === 'ready'} />
       {blockedTask && (
         <g transform={`translate(${w / 2 + 3} ${top - 3})`}>
           <circle r={9} className="article__badge" />

@@ -164,7 +164,7 @@ export function WeekBars({ weeks, max }: { weeks: number[]; max: number }) {
 function PersonPanel({ person, tasks, activity, now, onClose }: {
   person: Person; tasks: Task[]; activity: Activity[]; now: number; onClose: () => void;
 }) {
-  const load = person.isStaff ? loadFor(person, tasks) : null;
+  const load = person.capacity != null ? loadFor(person, tasks) : null;
   const weeks = weeklyPoints(person.id, activity, now);
   const max = Math.max(1, ...weeks);
   return (

@@ -19,8 +19,6 @@ export function App() {
         <Link to="/" className="masthead__logo">Newsroom Pulse</Link>
         <div className="masthead__dateline">
           <span>{today}</span>
-          <span className="masthead__sep">·</span>
-          <span>Production night</span>
         </div>
         <nav className="masthead__nav" aria-label="Pages">
           <Link to="/" className={page === 'map' ? 'is-active' : ''}>Map</Link>

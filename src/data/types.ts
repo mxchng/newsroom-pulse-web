@@ -45,7 +45,7 @@ export interface Person {
   role: string;
   deskId: string;
   isStaff: boolean;
-  capacity: number | null; // points per production night; null for contributors
+  capacity: number | null; // points per production night; null = no load bar
 }
 
 export interface Story {
