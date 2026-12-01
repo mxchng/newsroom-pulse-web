@@ -9,7 +9,7 @@ import {
 } from '@dnd-kit/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Clipping } from '../components/Clipping';
-import { NewsroomMap } from '../components/NewsroomMap';
+import { NewsroomMap, type StringMode } from '../components/NewsroomMap';
 import { StoryCard, StoryCardBody } from '../components/StoryCard';
 import { LoadBar, TaskIcon, UrgencyChip } from '../components/ui';
 import { useStore } from '../data/store';
@@ -35,6 +35,7 @@ export function EicView({ selectedId }: { selectedId: string | null }) {
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
+  const [stringMode, setStringMode] = useState<StringMode>('blocked');
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const sensors = useSensors(
@@ -133,7 +134,7 @@ export function EicView({ selectedId }: { selectedId: string | null }) {
 
           {tab === 'budget' ? (
             <>
-              <p className="rail__note">Sorted by next deadline. Drag a card onto a stage to hand it off (hold, then drag on a phone).</p>
+              <p className="rail__note">Sorted by next deadline. Drag a card to a spot on the floor to hand it off: the reporter, the desk editor, the copy desk or the front-page board. On a phone, hold first, then drag.</p>
               <div className="rail__list">
                 {budget.map((s) => (
                   <StoryCard key={s.id} story={s} desk={snap.desks.find((d) => d.id === s.deskId)}
@@ -170,24 +171,36 @@ export function EicView({ selectedId }: { selectedId: string | null }) {
               <div>
                 <h1 className="main__title">Newsroom Map</h1>
                 <p className="main__sub">
-                  {snap.stories.length} stories · <span className="txt-blocked">{blockedCount} blocked</span> · {dueSoon} due in under 2 hours
+                  The floor tonight · {snap.stories.length} stories · <span className="txt-blocked">{blockedCount} blocked</span> · {dueSoon} due in under 2 hours
                 </p>
               </div>
-              <div className="legend" aria-label="Legend">
-                <span className="legend__item"><svg width="34" height="18" aria-hidden="true"><circle cx="7" cy="9" r="5" className="legend__dot" /><circle cx="24" cy="9" r="8" className="legend__dot" /></svg>Bigger = due sooner</span>
-                <span className="legend__item"><svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="7" className="legend__blocked" /></svg>Blocked</span>
-                <span className="legend__item legend__urgency">
-                  {(['now', 'soon', 'today', 'later'] as const).map((u) => (
-                    <span key={u} className={`legend__u chip--${u}`}><span className="chip__dot" />{u === 'now' ? '<2h' : u === 'soon' ? '2–6h' : u === 'today' ? '6–24h' : '1d+'}</span>
-                  ))}
-                </span>
+              <div className="strings-toggle" role="group" aria-label="Which strings to show">
+                <span className="strings-toggle__label">Show strings</span>
+                {(['blocked', 'waiting', 'all'] as const).map((m) => (
+                  <button key={m} className={stringMode === m ? 'is-active' : ''} aria-pressed={stringMode === m} onClick={() => setStringMode(m)}>
+                    {m === 'blocked' ? 'Blocked' : m === 'waiting' ? 'Not accepted' : 'All'}
+                  </button>
+                ))}
               </div>
             </header>
+            <div className="legend" aria-label="Legend">
+              <span className="legend__item"><svg width="34" height="18" aria-hidden="true"><circle cx="7" cy="9" r="5" className="legend__dot" /><circle cx="24" cy="9" r="8" className="legend__dot" /></svg>Bigger = due sooner</span>
+              <span className="legend__item"><svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="7" className="legend__blocked" /></svg>Blocked</span>
+              <span className="legend__item"><svg width="34" height="14" aria-hidden="true"><path d="M2 4 Q17 14 32 4" className="legend__string legend__string--waiting" /></svg>Waiting to be accepted</span>
+              <span className="legend__item"><svg width="34" height="14" aria-hidden="true"><path d="M2 4 Q17 14 32 4" className="legend__string legend__string--accepted" /></svg>Accepted</span>
+              <span className="legend__item legend__urgency">
+                {(['now', 'soon', 'today', 'later'] as const).map((u) => (
+                  <span key={u} className={`legend__u chip--${u}`}><span className="chip__dot" />{u === 'now' ? '<2h' : u === 'soon' ? '2–6h' : u === 'today' ? '6–24h' : '1d+'}</span>
+                ))}
+              </span>
+            </div>
             <div className="main__map">
               <NewsroomMap
                 stories={snap.stories} desks={printDesks} tasks={snap.tasks} people={snap.people} now={now}
                 selectedId={selectedId} previewId={previewId}
-                draggingStage={activeStory?.stage ?? null}
+                focusId={hover?.story.id ?? previewId ?? selectedId}
+                stringMode={stringMode}
+                dragging={activeStory ? { deskId: activeStory.deskId, stage: activeStory.stage } : null}
                 onHover={(story, rect) => setHover(story && rect ? { story, rect } : null)}
                 onPreview={(story) => setPreviewId(story.id)}
                 onSelect={open}

@@ -134,13 +134,13 @@ code { font-family: var(--font-mono); font-size: 0.92em; background: var(--paper
 /* ---- Map area ------------------------------------------------------------- */
 .main { position: relative; min-width: 0; min-height: 0; display: flex; }
 .main__scroll { flex: 1; min-width: 0; overflow: auto; padding: 16px 20px 28px; }
-.main__head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 10px; flex-wrap: wrap; max-width: 1200px; }
+.main__head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 8px; flex-wrap: wrap; max-width: 1240px; }
 .main__title { font: 700 28px/1.1 var(--font-serif); margin: 0; }
 .main__sub { margin: 2px 0 0; font-size: var(--text-sm); color: var(--ink-2); }
-.main__map { max-width: 1200px; }
+.main__map { max-width: 1240px; }
 .txt-blocked { color: var(--blocked); font-weight: 600; }
 
-.legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink-2); align-items: center; flex-wrap: wrap; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink-2); align-items: center; flex-wrap: wrap; margin-bottom: 10px; max-width: 1240px; }
 .legend__item { display: inline-flex; gap: 6px; align-items: center; }
 .legend__dot { fill: var(--ink-3); fill-opacity: 0.18; stroke: var(--ink-3); }
 .legend__blocked { fill: none; stroke: var(--blocked); stroke-width: 2; stroke-dasharray: var(--blocked-dash); }
@@ -150,33 +150,74 @@ code { font-family: var(--font-mono); font-size: 0.92em; background: var(--paper
 
 .map { position: relative; width: 100%; background: var(--card); border: 1px solid var(--rule); border-radius: var(--radius-lg); overflow: hidden; }
 .map__svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.map__row { fill: var(--card); }
-.map__row--alt { fill: var(--paper); fill-opacity: 0.55; }
-.map__desk { font: 600 15px var(--font-serif); fill: var(--ink); }
-.map__editor { font: 400 11px var(--font-sans); fill: var(--ink-3); }
-.map__colrule { stroke: var(--rule); stroke-dasharray: 2 4; }
-.map__headrule { stroke: var(--ink); stroke-width: 1; }
-.map__stage { font: 600 11px var(--font-sans); letter-spacing: 0.08em; fill: var(--ink); text-anchor: middle; }
-.map__count { font: 400 10px var(--font-mono); fill: var(--ink-3); text-anchor: middle; }
 
+/* ---- The floor -------------------------------------------------------------- */
+.floor { background: var(--floor); }
+.floor__bg { fill: var(--floor); }
+.floor__grid { stroke: var(--floor-grid); stroke-width: 1; }
+.floor__label { font: 600 9.5px var(--font-sans); letter-spacing: 0.1em; fill: var(--ink-3); }
+.floor__label--ink { fill: var(--ink); }
+.floor__desk { font: 600 15px var(--font-serif); fill: var(--ink); }
+.floor__count { font: 400 10px var(--font-mono); fill: var(--ink-3); }
+.floor__zone { font: 600 8px var(--font-sans); letter-spacing: 0.08em; fill: var(--ink-3); }
+.floor__table { fill: var(--card); stroke-width: 1.5; }
+.floor__split { stroke: var(--rule); stroke-dasharray: 3 4; }
+.floor__furniture { fill: var(--furniture); }
+.floor__glass { fill: var(--glass); stroke: var(--ink-3); stroke-width: 1; }
+.floor__glass-inner { fill: none; stroke: var(--rule); stroke-width: 1; }
+.floor__board { fill: var(--board); stroke: var(--rule); stroke-width: 1.5; }
+.floor__rim-edge { fill: none; stroke: var(--rule); stroke-width: 34; stroke-linecap: round; stroke-linejoin: round; }
+.floor__rim { fill: none; stroke: var(--card); stroke-width: 31; stroke-linecap: round; stroke-linejoin: round; }
+
+.string path:first-child { fill: none; stroke-linecap: round; }
+.string--waiting path:first-child { stroke: var(--string-waiting); stroke-dasharray: var(--string-dash); }
+.string--accepted path:first-child { stroke: var(--string-accepted); }
+.string.is-dim { opacity: 0.18; }
+.string__knot circle { fill: var(--string-waiting); }
+.string__knot path { stroke: var(--card); stroke-width: 1.6; stroke-linecap: round; }
+.string__check circle { fill: var(--card); stroke: var(--string-accepted); stroke-width: 1.3; }
+.string__check path { fill: none; stroke: var(--string-accepted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+.seat__dot { fill: var(--card); stroke-width: 2; }
+.seat--reporter .seat__dot { stroke-width: 1.5; fill: var(--paper); }
+.seat__initials { font: 600 9.5px var(--font-sans); text-anchor: middle; fill: var(--ink); pointer-events: none; }
+.seat__initials--sm { font-size: 7.5px; fill: var(--ink-2); }
+.seat__name { font: 500 9.5px var(--font-sans); text-anchor: middle; fill: var(--ink-2); }
+.seat__track { fill: var(--load-track); }
+.seat__load--ok { fill: var(--load-ok); }
+.seat__load--near { fill: var(--load-near); }
+.seat__load--over { fill: var(--load-over); }
+.seat__you { fill: var(--highlight); }
+.seat__you-text { font: 600 9px var(--font-sans); text-anchor: middle; fill: var(--ink); }
+
+.strings-toggle { display: inline-flex; align-items: center; gap: 2px; background: var(--card); border: 1px solid var(--rule); border-radius: 999px; padding: 3px; }
+.strings-toggle__label { font-size: 12px; color: var(--ink-3); padding: 0 6px 0 8px; }
+.strings-toggle button { border: 0; background: none; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
+.strings-toggle button.is-active { background: var(--ink); color: var(--paper); }
+.legend__string { fill: none; stroke-width: 2; stroke-linecap: round; }
+.legend__string--waiting { stroke: var(--string-waiting); stroke-dasharray: var(--string-dash); }
+.legend__string--accepted { stroke: var(--string-accepted); }
 .bubble { cursor: pointer; transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; outline: none; }
-.bubble__body { fill-opacity: 0.16; stroke-width: 1.5; transition: fill-opacity 0.15s, stroke-width 0.15s; }
+.bubble__base { fill: var(--card); }
+.bubble__pin { fill: var(--ink); }
+.bubble__body { fill-opacity: 0.18; stroke-width: 1.5; transition: fill-opacity 0.15s, stroke-width 0.15s; }
 .bubble:hover .bubble__body, .bubble:focus-visible .bubble__body, .bubble.is-preview .bubble__body { fill-opacity: 0.3; stroke-width: 2.5; }
 .bubble__blocked { fill: none; stroke: var(--blocked); stroke-width: var(--blocked-width); stroke-dasharray: var(--blocked-dash); }
 .bubble__halo { fill: none; stroke: var(--highlight); stroke-width: 4; }
 .bubble.is-dim { opacity: 0.4; }
-.bubble__slug { font: 500 9px var(--font-mono); fill: var(--ink); text-anchor: middle; pointer-events: none; }
-.bubble__time { font: 600 9px var(--font-mono); text-anchor: middle; pointer-events: none; }
+.bubble__slug { font: 500 7.6px var(--font-mono); fill: var(--ink); text-anchor: middle; pointer-events: none; }
+.bubble__time { font: 600 7.6px var(--font-mono); text-anchor: middle; pointer-events: none; }
 .bubble__badge { fill: var(--card); stroke: var(--blocked); stroke-width: 1.5; }
 
-/* Stage columns become drop targets while a card is being dragged. */
+/* Drop zones on the floor: only the four that make sense for the dragged story light up. */
 .map__drops { position: absolute; inset: 0; pointer-events: none; }
-.map__drop { position: absolute; top: 4px; bottom: 4px; display: flex; align-items: flex-start; justify-content: center; padding-top: 52px; border-radius: 8px; opacity: 0; transition: opacity 0.15s, background 0.15s; }
-.map__drops.is-active .map__drop { opacity: 1; outline: 2px dashed var(--ink-3); outline-offset: -4px; background: color-mix(in srgb, var(--highlight) 8%, transparent); }
-.map__drops.is-active .map__drop.is-current { outline-color: var(--rule); background: color-mix(in srgb, var(--ink) 4%, transparent); }
-.map__drops.is-active .map__drop.is-over { outline-color: var(--ink); background: color-mix(in srgb, var(--highlight) 38%, transparent); }
-.map__drop-label { font-weight: 600; font-size: 12px; background: var(--ink); color: var(--paper); padding: 5px 10px; border-radius: 999px; opacity: 0; transform: translateY(-4px); transition: opacity 0.12s, transform 0.12s; }
-.map__drop.is-over .map__drop-label, .map__drop.is-current .map__drop-label { opacity: 1; transform: none; }
+.map__drop { position: absolute; display: flex; align-items: center; justify-content: center; border-radius: 12px; opacity: 0; transition: opacity 0.15s, background 0.15s; }
+.map__drops.is-active .map__drop.is-enabled { opacity: 1; outline: 2px dashed var(--ink-2); outline-offset: -3px; background: color-mix(in srgb, var(--highlight) 12%, transparent); }
+.map__drops.is-active .map__drop.is-current { outline-color: var(--rule); background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.map__drops.is-active .map__drop.is-over { outline-color: var(--ink); outline-width: 3px; background: color-mix(in srgb, var(--highlight) 42%, transparent); }
+.map__drop-label { font-weight: 600; font-size: 12px; background: var(--ink); color: var(--paper); padding: 5px 10px; border-radius: 999px; white-space: nowrap; opacity: 0; transition: opacity 0.12s; }
+.map__drop.is-enabled .map__drop-label { opacity: 0.85; }
+.map__drop.is-over .map__drop-label { opacity: 1; background: var(--ink); }
 .map__drop.is-current .map__drop-label { background: var(--paper-2); color: var(--ink-3); }
 
 /* ---- Tooltip ------------------------------------------------------------- */
@@ -363,9 +404,9 @@ code { font-family: var(--font-mono); font-size: 0.92em; background: var(--paper
   .rail { order: 2; border-right: 0; border-top: 1px solid var(--rule); }
   .rail__list { overflow: visible; }
   .main__scroll { overflow: visible; padding: 12px 0; }
-  .main__head { padding: 0 14px; }
+  .main__head, .legend { padding: 0 14px; }
   .main__map { overflow-x: auto; padding: 0 14px 6px; -webkit-overflow-scrolling: touch; }
-  .map { min-width: 720px; }
+  .map { min-width: 760px; }
   .eic.has-clipping .rail { display: flex; }
   .clipping { position: fixed; inset: 0; width: auto; padding: 46px 6px 20px; background: rgba(27, 26, 23, 0.4); z-index: 30; filter: none; }
   .clipping__paper { transform: none; margin: 0; filter: drop-shadow(0 10px 22px rgba(27, 26, 23, 0.25)); }

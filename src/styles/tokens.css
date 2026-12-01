@@ -17,6 +17,13 @@
   --highlight-tint: #fbefc4;
   --shadow: 0 1px 0 rgba(27, 26, 23, 0.06), 0 8px 24px rgba(27, 26, 23, 0.12);
 
+  /* The floor */
+  --floor: #ede5d3;
+  --floor-grid: #e3d9c4;
+  --furniture: #ddd2bd;
+  --board: #e6d8bb;
+  --glass: rgba(255, 252, 246, 0.55);
+
   /* Desk colors (one per desk; print desks hold stories) */
   --desk-campus: #2f5d8c;
   --desk-city: #2e7d6f;
@@ -38,6 +45,11 @@
   --blocked-tint: #f8e2df;
   --blocked-width: 2px;
   --blocked-dash: 5 4;
+
+  /* Strings: who a story is waiting on */
+  --string-waiting: #c21f32; /* dashed: not accepted yet (a knot = blocked) */
+  --string-accepted: #1b1a17; /* solid with a check: accepted */
+  --string-dash: 6 4;
 
   /* Load bars */
   --load-ok: #3e7c4f;

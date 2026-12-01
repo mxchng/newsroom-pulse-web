@@ -35,10 +35,23 @@ path to `index.html` so `/styles`, `/hello` and `/story/<id>` work on refresh.
 |---|---|---|---|
 | 1 | Hello world from the database | `/hello`, `src/pages/HelloPage.tsx` | Open the Vercel URL on a laptop and on an iPhone. Change the `hello` row in `app_meta` and refresh. |
 | 2 | Hello styles | `/styles`, `src/styles/tokens.css` | Every desk color, urgency level, blocked outline, load-bar state, S/M/L pip and line, typeface and task icon is on the page. Change a token and it changes everywhere. |
-| 3 | Newsroom Map + Dependency Web | `src/components/NewsroomMap.tsx`, `DependencyWeb.tsx` | 25 stories, 5 desks (rows) × 4 stages (columns), drawn in SVG. Bubble size = time to next deadline (log scale, so 1h vs 6h is easy to see). Click a story to open its Dependency Web. |
-| 4 | Drag to hand off (dnd-kit) | `src/pages/EicView.tsx`, `StoryCard.tsx` | Drag a budget card onto one of the 4 stage columns. Mouse drag starts after 6px; touch drag after a 250ms hold, and moving 8px before that counts as a scroll. On phones a 4-target dock appears at the bottom. The drop calls `hand_off()`, which saves a row in `handoffs`. |
+| 3 | Newsroom Map + Dependency Web | `src/components/NewsroomMap.tsx`, `DependencyWeb.tsx` | The map is the newsroom floor (see below), drawn in SVG: 25 stories on 5 Print islands plus the copy desk and front-page board. Bubble size = time to next deadline (log scale, so 1h vs 6h is easy to see). Click a story to open its Dependency Web. |
+| 4 | Drag to hand off (dnd-kit) | `src/pages/EicView.tsx`, `StoryCard.tsx` | Drag a budget card to one of 4 spots on the floor: back to the reporter, the desk editor, the copy desk, or the front-page board. Mouse drag starts after 6px; touch drag after a 250ms hold, and moving 8px before that counts as a scroll. On phones a 4-target dock appears at the bottom. The drop calls `hand_off()`, which saves a row in `handoffs`. |
 | 5 | Hover + sidebar | `NewsroomMap.tsx` (tooltip), `Clipping.tsx` | Hover a bubble to see title, desk and deadline. Click it and the story pops out as a newspaper clipping in the sidebar. On an iPhone the first tap shows the title, the second opens it. |
 | 6 | Seed data | `src/data/seed.ts`, `scripts/seed.ts` | 25 stories, 12 staff, 40 tasks (mixed S/M/L and statuses), 3 weeks of history. Taylor (photographer) starts over capacity; OFF-CAMPUS-HOUSING starts blocked. |
+
+## The floor
+
+The map carries over the phone prototype's idea: the app looks like the newsroom.
+
+- **Print islands** (Campus, City, Investigations, Arts & Entertainment, Sports): reporters sit along the top, the desk editor at the head. A story sits in the **Reporting** half while the reporter has it and in the **Desk edit** half once the editor has it.
+- **Copy desk**: the horseshoe ("the rim") with the copy chief and copy editor. Stories being copy edited sit inside it.
+- **Front-page board**: stories ready to publish are pinned here, next to the managing editor and the EIC's glass office.
+- **Multimedia**: the photo editor and photographers.
+- Every staff seat has a load bar (ok / near / over capacity).
+- **Strings** run from a story to whoever it's waiting on: dashed red = not accepted yet, a knot = blocked, solid ink with a check = accepted. Thickness = task weight. The toggle shows blocked only (default), everything not yet accepted, or all; hovering a story always shows its strings.
+
+So a story's stage is simply where it is on the floor: `reporting` → `desk` → `copy` → `ready`, and handing it off means moving it to the next spot.
 
 ## Layout
 

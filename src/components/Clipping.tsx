@@ -102,7 +102,7 @@ export function Clipping({ story, desk, tasks, people, handoffs, activity, now, 
             </button>
           ))}
         </div>
-        <p className="clipping__hint">Or drag the story card from the budget onto a stage column.</p>
+        <p className="clipping__hint">Or drag the story card from the budget to that spot on the floor.</p>
 
         {history.length > 0 && (
           <>

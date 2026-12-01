@@ -1,15 +1,17 @@
 // Shared data shapes. The Supabase tables in supabase/schema.sql use the same
 // fields in snake_case.
 
-export type Stage = 'sourcing' | 'writing' | 'editing' | 'ready';
+// Stages follow where the story physically is on the floor: with the reporter,
+// with the desk editor, on the copy desk, or pinned to the front-page board.
+export type Stage = 'reporting' | 'desk' | 'copy' | 'ready';
 export type Weight = 'S' | 'M' | 'L';
 export type TaskType = 'photo' | 'source' | 'factcheck' | 'edit';
 export type TaskStatus = 'todo' | 'active' | 'blocked' | 'done';
 
 export const STAGES: { id: Stage; label: string; due: string }[] = [
-  { id: 'sourcing', label: 'Sourcing', due: 'Sources due' },
-  { id: 'writing', label: 'Writing', due: 'Draft due' },
-  { id: 'editing', label: 'Editing', due: 'Edits due' },
+  { id: 'reporting', label: 'Reporting', due: 'Draft due' },
+  { id: 'desk', label: 'Desk edit', due: 'Edits due' },
+  { id: 'copy', label: 'Copy desk', due: 'Copy due' },
   { id: 'ready', label: 'Ready to publish', due: 'Publishes' },
 ];
 

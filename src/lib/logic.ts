@@ -93,10 +93,11 @@ export function initials(name: string) {
   return name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 }
 
-// Who a story goes to when it lands in a stage.
+// Who has the story when it sits in a stage (where it is on the floor).
 export function ownerForStage(story: Story, stage: Story['stage'], people: Person[]) {
-  if (stage === 'sourcing' || stage === 'writing') return story.writerId;
-  if (stage === 'editing') return story.editorId;
+  if (stage === 'reporting') return story.writerId;
+  if (stage === 'desk') return story.editorId;
+  if (stage === 'copy') return people.find((p) => p.role === 'Copy chief')?.id ?? story.editorId;
   return people.find((p) => p.role === 'Managing editor')?.id ?? story.editorId;
 }
 

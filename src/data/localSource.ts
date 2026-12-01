@@ -6,7 +6,7 @@ import { generateSeed } from './seed';
 import type { DataSource, HandoffInput } from './source';
 import type { Handoff, Snapshot } from './types';
 
-const KEY = 'newsroom-pulse-demo-v1';
+const KEY = 'newsroom-pulse-demo-v2';
 const MAX_AGE_MS = 8 * 3600_000; // re-seed so deadlines always look like "tonight"
 
 interface Stored { baseMs: number; snap: Snapshot }

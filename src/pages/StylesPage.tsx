@@ -63,6 +63,38 @@ export function StylesPage() {
       </section>
 
       <section className="sg">
+        <h2>The floor &amp; strings</h2>
+        <p className="sg__note">The map is drawn as the newsroom floor. Strings run from a story to whoever it is waiting on.</p>
+        <div className="sg__grid">
+          {['--floor', '--furniture', '--board', '--glass'].map((t) => (
+            <div key={t} className="swatch">
+              <span className="swatch__chip swatch__chip--outlined" style={{ background: `var(${t})` }} />
+              <Token name={t} />
+            </div>
+          ))}
+        </div>
+        <div className="sg__row" style={{ marginTop: 14 }}>
+          {[
+            { label: 'Waiting to be accepted', cls: 'string string--waiting', knot: false, check: false, token: '--string-waiting' },
+            { label: 'Blocked (knot)', cls: 'string string--waiting', knot: true, check: false, token: '--string-waiting' },
+            { label: 'Accepted (check)', cls: 'string string--accepted', knot: false, check: true, token: '--string-accepted' },
+          ].map((x) => (
+            <div key={x.label} className="sg__cell">
+              <svg width="160" height="56" aria-hidden="true">
+                <g className={x.cls}>
+                  <path d="M12 14 Q80 56 148 14" style={{ strokeWidth: 'var(--weight-m)' }} />
+                  {x.knot && <g transform="translate(80 35)" className="string__knot"><circle r={5.5} /><path d="M-3 -3 3 3M3 -3 -3 3" /></g>}
+                  {x.check && <g transform="translate(128 26)" className="string__check"><circle r={6} /><path d="m-2.8 0.2 1.9 1.9 3.6-3.8" /></g>}
+                </g>
+              </svg>
+              <div className="sg__label">{x.label}</div>
+              <Token name={x.token} />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="sg">
         <h2>Urgency scale</h2>
         <p className="sg__note">Time to the next deadline. Shown as the chip color, and as bubble size on the map.</p>
         <div className="sg__row">

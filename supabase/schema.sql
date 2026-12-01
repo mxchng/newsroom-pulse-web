@@ -27,7 +27,7 @@ create table if not exists stories (
   desk_id        text not null references desks(id),
   writer_id      text references people(id),
   editor_id      text references people(id),
-  stage          text not null check (stage in ('sourcing', 'writing', 'editing', 'ready')),
+  stage          text not null check (stage in ('reporting', 'desk', 'copy', 'ready')),
   next_deadline  timestamptz not null,
   publish_at     timestamptz
 );
@@ -102,7 +102,7 @@ declare
   s stories;
   h handoffs;
 begin
-  if p_to_stage not in ('sourcing', 'writing', 'editing', 'ready') then
+  if p_to_stage not in ('reporting', 'desk', 'copy', 'ready') then
     raise exception 'Unknown stage: %', p_to_stage;
   end if;
 

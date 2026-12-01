@@ -55,19 +55,20 @@ const DESK_EDITOR: Record<string, string> = {
 // [type, label, weight, status, assignee, dependsOn (indexes in this story), blockedReason]
 type T = [TaskType, string, Weight, TaskStatus, string, number[]?, string?];
 // [desk, slug, headline, deck, writer, stage, hours until next deadline, tasks]
+// Stage = where the story is on the floor right now.
 type S = [string, string, string, string, string, Stage, number, T[]];
 
 const STORIES: S[] = [
   // Campus
   ['campus', 'TUITION-HIKE', 'Trustees approve 4.2% tuition increase for next fall',
     'The vote came after a closed session. Student government says it was never consulted.',
-    'ana', 'editing', 2.5, [
-      ['factcheck', 'Check budget figures', 'M', 'active', 'dana'],
-      ['edit', 'Second read', 'M', 'active', 'ben', [0]],
+    'ana', 'copy', 2.5, [
+      ['edit', 'First read', 'M', 'done', 'ben'],
+      ['factcheck', 'Check budget figures', 'M', 'active', 'dana', [0]],
     ]],
   ['campus', 'DINING-HOURS', 'Late-night dining cut at two college houses',
     'Dining services blames staffing. Students who work night shifts say they lose the most.',
-    'theo', 'writing', 6, [
+    'theo', 'reporting', 6, [
       ['source', 'Dining services comment', 'S', 'active', 'theo'],
       ['photo', 'Dining hall after 10 p.m.', 'S', 'todo', 'taylor'],
     ]],
@@ -78,25 +79,25 @@ const STORIES: S[] = [
     ]],
   ['campus', 'TA-UNION', 'Graduate TAs file for a union election',
     'Organizers say they have signatures from more than 60 percent of eligible workers.',
-    'ana', 'sourcing', 30, [
+    'ana', 'reporting', 30, [
       ['source', 'Organizer + provost interviews', 'M', 'active', 'ana'],
     ]],
   ['campus', 'SHUTTLE-ROUTE', 'New shuttle route skips the west campus dorms',
     'The transportation office says ridership data drove the change.',
-    'chris', 'writing', 11, [
+    'chris', 'reporting', 11, [
       ['source', 'Ridership data request', 'S', 'todo', 'chris'],
       ['photo', 'Shuttle stop at rush hour', 'S', 'todo', 'rosa'],
     ]],
   ['campus', 'RECRUITMENT', 'Fraternity recruitment moves to the spring',
     'The interfraternity council says the change gives first-years time to settle in.',
-    'theo', 'editing', 16, [
+    'theo', 'desk', 16, [
       ['factcheck', 'Check IFC numbers', 'S', 'todo', 'dana'],
       ['edit', 'First read', 'S', 'todo', 'ben'],
     ]],
   // City
   ['city', 'OFF-CAMPUS-HOUSING', 'New off-campus tower pushes rents up on 40th Street',
     'Tenants in older buildings nearby say landlords are matching the new prices.',
-    'jamie', 'writing', 1.5, [
+    'jamie', 'reporting', 1.5, [
       ['source', 'Interview tenants', 'M', 'done', 'jamie'],
       ['photo', 'Building exterior + tenants', 'M', 'blocked', 'taylor', [],
         'No photographer confirmed. Taylor is over capacity tonight.'],
@@ -105,13 +106,13 @@ const STORIES: S[] = [
     ]],
   ['city', 'SEPTA-CUTS', 'SEPTA weekend cuts hit student commuters',
     'Three routes that stop near campus lose Sunday service in January.',
-    'jordan', 'editing', 3, [
+    'jordan', 'desk', 3, [
       ['edit', 'First read', 'M', 'active', 'owen'],
       ['factcheck', 'Check route changes', 'S', 'todo', 'priya', [0]],
     ]],
   ['city', 'NOISE-ORDINANCE', 'Council delays vote on noise rules near campus',
     'The bill would move quiet hours to 10 p.m. on weeknights.',
-    'jamie', 'sourcing', 26, [
+    'jamie', 'reporting', 26, [
       ['source', 'Councilmember comment', 'S', 'active', 'jamie'],
     ]],
   ['city', 'DINER-CLOSES', 'Baltimore Avenue diner closes after 31 years',
@@ -121,49 +122,49 @@ const STORIES: S[] = [
     ]],
   ['city', 'BIKE-LANES', 'Protected bike lanes are coming to Spruce Street',
     'The city expects construction to start in the spring.',
-    'jordan', 'writing', 14, [
+    'jordan', 'reporting', 14, [
       ['source', 'Streets department comment', 'S', 'active', 'jordan'],
       ['photo', 'Spruce St. traffic', 'S', 'todo', 'rosa'],
     ]],
   // Investigations
   ['investigations', 'LAB-SAFETY', 'Inspection records show repeated lab safety violations',
     'Records obtained by the paper list 37 violations across four buildings since 2023.',
-    'elena', 'editing', 4, [
+    'elena', 'copy', 4, [
       ['source', 'Records request', 'M', 'done', 'elena'],
-      ['factcheck', 'Verify every record', 'L', 'active', 'priya', [0]],
-      ['edit', 'Line edit', 'L', 'active', 'sam'],
+      ['edit', 'Line edit', 'L', 'done', 'sam', [0]],
+      ['factcheck', 'Verify every record', 'L', 'active', 'priya', [1]],
     ]],
   ['investigations', 'LANDLORD-FINES', 'Landlord with the most code violations rents to 300 students',
     'City data shows unpaid fines going back six years.',
-    'elena', 'sourcing', 60, [
+    'elena', 'reporting', 60, [
       ['source', 'City data pull', 'L', 'active', 'elena'],
     ]],
   ['investigations', 'ADMISSIONS-DATA', 'Legacy admissions fell, but not by much',
     'A Pulse analysis of five years of admissions data.',
-    'chris', 'writing', 40, [
+    'chris', 'reporting', 40, [
       ['factcheck', 'Rerun the analysis', 'M', 'todo', 'priya'],
     ]],
   ['investigations', 'PARKING-TICKETS', 'Campus police wrote 40% more parking tickets this fall',
     'Most were written on two blocks next to the hospital.',
-    'jordan', 'writing', 22, [
+    'jordan', 'reporting', 22, [
       ['source', 'Ticket data', 'M', 'active', 'jordan'],
       ['factcheck', 'Check totals', 'S', 'todo', 'dana', [0]],
     ]],
   // Arts & Entertainment
   ['arts', 'FALL-MUSICAL', "Review: Mask and Wig's fall show leans on nostalgia",
     "Strong vocals can't save a thin second act.",
-    'grace', 'editing', 5, [
+    'grace', 'desk', 5, [
       ['photo', 'Dress rehearsal', 'S', 'done', 'rosa'],
       ['edit', 'Review edit', 'S', 'active', 'nora'],
     ]],
   ['arts', 'GALLERY-OPENING', 'Student gallery opens in a former bookstore',
     'The space will host rotating shows by student artists.',
-    'grace', 'writing', 18, [
+    'grace', 'reporting', 18, [
       ['photo', 'Opening night', 'M', 'todo', 'emmi'],
     ]],
   ['arts', 'FILM-FEST', 'Film festival lineup leans local',
     'Eight of the twelve features are by Philadelphia directors.',
-    'chris', 'sourcing', 44, [
+    'chris', 'reporting', 44, [
       ['source', 'Programmer interview', 'S', 'todo', 'chris'],
     ]],
   ['arts', 'ALBUM-REVIEW', "Review: An alumni band's debut is worth the wait",
@@ -173,13 +174,13 @@ const STORIES: S[] = [
     ]],
   ['arts', 'POETRY-SLAM', 'Poetry slam returns to the Rotunda',
     'Organizers expect their biggest crowd since 2019.',
-    'sofia', 'writing', 28, [
+    'sofia', 'reporting', 28, [
       ['edit', 'First read', 'S', 'todo', 'nora'],
     ]],
   // Sports
   ['sports', 'HOOPS-OPENER', "Men's basketball opens with an overtime win over Lafayette",
     'Two free throws with four seconds left sealed it.',
-    'noah', 'editing', 1, [
+    'noah', 'desk', 1, [
       ['photo', 'Game selects', 'M', 'active', 'taylor'],
       ['edit', 'Gamer edit', 'S', 'active', 'marcus'],
     ]],
@@ -190,17 +191,17 @@ const STORIES: S[] = [
     ]],
   ['sports', 'FOOTBALL-FINALE', "Football's season ends with a loss at Princeton",
     'The Quakers finish 5-5 after dropping four of their last five.',
-    'maya', 'writing', 10, [
+    'maya', 'reporting', 10, [
       ['photo', 'Princeton game gallery', 'M', 'todo', 'taylor'],
     ]],
   ['sports', 'CLUB-BUDGET', 'Club sports budget cut by a third',
     'Teams say they will have to raise dues or skip tournaments.',
-    'maya', 'sourcing', 36, [
+    'maya', 'reporting', 36, [
       ['source', 'Club presidents', 'M', 'active', 'maya'],
     ]],
   ['sports', 'MILE-RECORD', 'Sophomore breaks a 40-year-old indoor mile record',
     'She ran 4:31.8 at the Penn Classic.',
-    'noah', 'editing', 12, [
+    'noah', 'desk', 12, [
       ['photo', 'Finish-line shot', 'S', 'active', 'rosa'],
       ['edit', 'First read', 'S', 'todo', 'marcus'],
     ]],
@@ -228,7 +229,7 @@ function mulberry32(seed: number) {
 
 const HOUR = 3600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
-const STAGE_ORDER: Stage[] = ['sourcing', 'writing', 'editing', 'ready'];
+const STAGE_ORDER: Stage[] = ['reporting', 'reporting', 'desk', 'ready'];
 
 export function generateSeed(baseMs: number = Date.now()): Snapshot {
   const rand = mulberry32(4120);
@@ -271,7 +272,7 @@ export function generateSeed(baseMs: number = Date.now()): Snapshot {
     if (idx > 0) {
       const from = STAGE_ORDER[idx - 1];
       const at = baseMs - (1 + (si % 5) * 4) * HOUR;
-      const toPersonId = stage === 'editing' ? editorId : stage === 'ready' ? 'ava' : writerId;
+      const toPersonId = stage === 'desk' ? editorId : stage === 'copy' ? 'priya' : stage === 'ready' ? 'ava' : writerId;
       handoffs.push({ id: `h-seed-${id}`, storyId: id, fromStage: from, toStage: stage, toPersonId, byPersonId: editorId, at: iso(at) });
       act({ at: iso(at), personId: editorId, kind: 'handoff', storySlug: slug, taskType: null, weight: null, note: `${from} → ${stage}` });
     }
@@ -302,7 +303,7 @@ export function generateSeed(baseMs: number = Date.now()): Snapshot {
         act({ at: iso(at + (1 + rand() * 6) * HOUR), personId: p.id, kind: 'completed', storySlug: slug, taskType: type, weight, note: null });
       }
       if (p.role.endsWith('editor') && production && rand() < 0.7) {
-        act({ at: iso(dayStart + (18 + rand() * 4) * HOUR), personId: p.id, kind: 'handoff', storySlug: pick(pool), taskType: null, weight: null, note: 'editing → ready' });
+        act({ at: iso(dayStart + (18 + rand() * 4) * HOUR), personId: p.id, kind: 'handoff', storySlug: pick(pool), taskType: null, weight: null, note: 'copy → ready' });
       }
     }
   }
