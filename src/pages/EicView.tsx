@@ -1,5 +1,6 @@
 // Editor-in-chief view: the whole newsroom on one screen.
-// Left: tonight's budget (draggable story cards, filter by desk and status) and staff load.
+// Left: tonight's budget (draggable story cards, filter by desk and by status, i.e.
+// where the story is: reporting, desk edit, copy desk, ready) and staff load.
 // Middle: the Newsroom Map. Right: the story clipping or a person's panel, when one is open.
 // Stories can be dragged from the budget or straight off the floor; both go through
 // the same hand-off rules (lib/logic.ts canHandOff).
@@ -14,10 +15,10 @@ import { Clipping } from '../components/Clipping';
 import { PersonClipping } from '../components/PersonClipping';
 import { NewsroomMap, type StringMode } from '../components/NewsroomMap';
 import { StoryCard, StoryCardBody } from '../components/StoryCard';
-import { DeskFlag, LoadBar, StatusFlag, TaskIcon, UrgencyChip } from '../components/ui';
+import { DeskFlag, Dropdown, LoadBar, StageFlag, TaskIcon, UrgencyChip } from '../components/ui';
 import { RuleError, useStore } from '../data/store';
 import type { Stage, Story, Task, TaskStatus } from '../data/types';
-import { STAGES, STATUS_LABEL, TASK_STATUSES } from '../data/types';
+import { STAGES, STATUS_LABEL } from '../data/types';
 import { canHandOff, hoursUntil, isBlocked, loadFor } from '../lib/logic';
 import { navigate } from '../router';
 
@@ -35,7 +36,7 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
   const { snap, now, handOff, setTaskStatus } = useStore();
   const [tab, setTab] = useState<'budget' | 'staff'>('budget');
   const [deskFilter, setDeskFilter] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<TaskStatus | null>(null);
+  const [stageFilter, setStageFilter] = useState<Stage | null>(null);
   const [hover, setHover] = useState<{ story: Story; rect: DOMRect } | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -59,7 +60,7 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
   // Tooltips are pinned to the screen: drop the hover one when anything scrolls,
-  // and re-measure the tap-preview one so it follows its bubble.
+  // and re-measure the tap-preview one so it follows its page.
   const [, setScrollTick] = useState(0);
   useEffect(() => {
     const onScroll = () => { setHover(null); setScrollTick((n) => n + 1); };
@@ -105,9 +106,8 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
     () => [...(snap?.stories ?? [])].sort((a, b) => a.nextDeadline.localeCompare(b.nextDeadline)),
     [snap],
   );
-  // Status filter: stories with at least one task in that status (same words as the dependency web).
-  const hasStatus = useCallback((s: Story, st: TaskStatus) => (snap?.tasks ?? []).some((t) => t.storyId === s.id && t.status === st), [snap]);
-  const filtered = budget.filter((s) => (!deskFilter || s.deskId === deskFilter) && (!statusFilter || hasStatus(s, statusFilter)));
+  // Status = where the story is now (same names as the zones on the floor).
+  const filtered = budget.filter((s) => (!deskFilter || s.deskId === deskFilter) && (!stageFilter || s.stage === stageFilter));
 
   if (!snap) return null;
 
@@ -160,32 +160,42 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
           {tab === 'budget' ? (
             <>
               <div className="filters" aria-label="Filter the budget">
-                <div className="filters__row" role="group" aria-label="Filter by desk">
-                  <span className="filters__label">Desk</span>
-                  <button type="button" className={`flag flag--all ${!deskFilter ? 'is-on' : ''}`} aria-pressed={!deskFilter} onClick={() => setDeskFilter(null)}>All</button>
-                  {printDesks.map((d) => (
-                    <DeskFlag key={d.id} as="button" deskId={d.id} name={d.name} active={deskFilter === d.id}
-                      count={budget.filter((s) => s.deskId === d.id).length}
-                      onClick={() => setDeskFilter(deskFilter === d.id ? null : d.id)} />
-                  ))}
-                </div>
-                <div className="filters__row" role="group" aria-label="Filter by task status">
-                  <span className="filters__label">Status</span>
-                  <button type="button" className={`flag flag--all ${!statusFilter ? 'is-on' : ''}`} aria-pressed={!statusFilter} onClick={() => setStatusFilter(null)}>All</button>
-                  {TASK_STATUSES.map((st) => (
-                    <StatusFlag key={st} as="button" status={st} active={statusFilter === st}
-                      count={budget.filter((s) => (!deskFilter || s.deskId === deskFilter) && hasStatus(s, st)).length}
-                      onClick={() => setStatusFilter(statusFilter === st ? null : st)} />
-                  ))}
-                </div>
+                <Dropdown
+                  label="Desk"
+                  value={deskFilter ?? ''}
+                  onChange={(v) => setDeskFilter(v || null)}
+                  options={[
+                    { value: '', label: 'All desks' },
+                    ...printDesks.map((d) => ({
+                      value: d.id,
+                      label: `${d.name} (${budget.filter((s) => s.deskId === d.id && (!stageFilter || s.stage === stageFilter)).length})`,
+                    })),
+                  ]}
+                  face={deskFilter
+                    ? <DeskFlag deskId={deskFilter} name={printDesks.find((d) => d.id === deskFilter)?.name ?? deskFilter} />
+                    : <span className="dropdown__all">All desks</span>}
+                />
+                <Dropdown
+                  label="Status"
+                  value={stageFilter ?? ''}
+                  onChange={(v) => setStageFilter((v || null) as Stage | null)}
+                  options={[
+                    { value: '', label: 'All statuses' },
+                    ...STAGES.map((st) => ({
+                      value: st.id,
+                      label: `${st.label} (${budget.filter((s) => s.stage === st.id && (!deskFilter || s.deskId === deskFilter)).length})`,
+                    })),
+                  ]}
+                  face={stageFilter ? <StageFlag stage={stageFilter} /> : <span className="dropdown__all">All statuses</span>}
+                />
               </div>
-              <p className="rail__note">
-                {filtered.length === budget.length ? `All ${budget.length} stories` : `${filtered.length} of ${budget.length} stories`}, by next deadline.
-                Drag a card (or a page on the floor) to hand it off. On a phone, hold first, then drag.
-                {(deskFilter || statusFilter) && <button className="link" onClick={() => { setDeskFilter(null); setStatusFilter(null); }}> Clear filters</button>}
-              </p>
               <div className="rail__list">
-                {filtered.length === 0 && <p className="rail__empty">No stories match these filters.</p>}
+                {filtered.length === 0 && (
+                  <p className="rail__empty">
+                    No stories match.{' '}
+                    <button className="link" onClick={() => { setDeskFilter(null); setStageFilter(null); }}>Show all</button>
+                  </p>
+                )}
                 {filtered.map((s) => (
                   <StoryCard key={s.id} story={s} desk={snap.desks.find((d) => d.id === s.deskId)}
                     tasks={snap.tasks.filter((t) => t.storyId === s.id)} people={snap.people} now={now}
@@ -236,9 +246,7 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
               </div>
             </header>
             <div className="legend" aria-label="Legend">
-              <span className="legend__item"><svg width="30" height="20" aria-hidden="true"><rect x="2" y="7" width="8" height="10" rx="1.5" className="legend__page" /><rect x="15" y="2" width="13" height="17" rx="1.5" className="legend__page" /></svg>Bigger page = due sooner</span>
               <span className="legend__item"><svg width="18" height="20" aria-hidden="true"><rect x="2" y="2" width="14" height="16" rx="2" className="legend__blocked" /></svg>Blocked</span>
-              <span className="legend__item"><svg width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6" className="legend__person" /></svg>Click a person or a page to open it</span>
               <span className="legend__item"><svg width="34" height="14" aria-hidden="true"><path d="M2 4 Q17 14 32 4" className="legend__string legend__string--waiting" /></svg>Waiting to be accepted</span>
               <span className="legend__item"><svg width="34" height="14" aria-hidden="true"><path d="M2 4 Q17 14 32 4" className="legend__string legend__string--accepted" /></svg>Accepted</span>
               <span className="legend__item legend__urgency">
@@ -281,7 +289,7 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
       </div>
 
       {tooltipStory && !activeId && (
-        <StoryTooltip story={tooltipStory} rect={hover?.rect ?? findBubbleRect(tooltipStory.id)} now={now}
+        <StoryTooltip story={tooltipStory} rect={hover?.rect ?? findPageRect(tooltipStory.id)} now={now}
           deskName={snap.desks.find((d) => d.id === tooltipStory.deskId)?.name ?? ''}
           blocked={isBlocked(tooltipStory, snap.tasks)} touch={!hover && !!previewId}
           onOpen={() => open(tooltipStory)} />
@@ -308,8 +316,8 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
   );
 }
 
-function findBubbleRect(storyId: string) {
-  const el = document.querySelector(`.bubble[data-story="${CSS.escape(storyId)}"]`);
+function findPageRect(storyId: string) {
+  const el = document.querySelector(`.article[data-story="${CSS.escape(storyId)}"]`);
   return el ? el.getBoundingClientRect() : null;
 }
 

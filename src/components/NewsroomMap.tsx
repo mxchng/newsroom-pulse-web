@@ -7,19 +7,24 @@
 // - Stories ready to publish are pinned to the front-page board by the EIC's office.
 // - Red strings run from a story to whoever it's waiting on. Dashed red = not
 //   accepted yet, a knot = blocked, solid ink with a check = accepted.
-// - Each story is a newspaper page; page size = time to the next deadline (bigger = sooner).
+// - Each story is a newspaper page. Every page is the same size, laid out in neat rows
+//   (most urgent first, left to right); the countdown color shows how close the deadline is.
 // - Click a person to open their panel; drag a page to hand the story off.
 
-import { forceCollide, forceSimulation, forceX, forceY, type SimulationNodeDatum } from 'd3-force';
 import { memo, useMemo, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import type { Desk, Person, Stage, Story, Task, Weight } from '../data/types';
-import { bubbleRadius, formatCountdown, hoursUntil, initials, loadFor, ownerForStage, urgencyOf, type Check } from '../lib/logic';
+import { formatCountdown, hoursUntil, initials, loadFor, ownerForStage, urgencyOf, type Check } from '../lib/logic';
 import { TaskGlyph } from './ui';
 
 export const MAP_W = 1100;
 export const MAP_H = 652;
-const FLOOR_SCALE = 0.82; // pages are a bit smaller on the floor than the bubble scale
+
+// Every story page is the same size.
+export const PAGE_W = 42;
+export const PAGE_H = 52;
+const GAP_X = 6;
+const GAP_Y = 8;
 
 type Rect = { x: number; y: number; w: number; h: number };
 type Pt = { x: number; y: number };
@@ -40,13 +45,17 @@ const EIC: Rect = { x: 16, y: 16, w: 196, h: 166 };
 const ME: Rect = { x: 226, y: 16, w: 150, h: 166 };
 
 function island(r: Rect) {
-  const table = { x: r.x + 8, y: r.y + 50, w: r.w - 74, h: r.h - 82 };
+  const table = { x: r.x + 8, y: r.y + 50, w: r.w - 74, h: r.h - 60 };
   const split = table.x + table.w * 0.6;
+  // Where pages go: inside each half of the table, clear of the desk stripe on
+  // the left and the REPORTING / DESK EDIT labels along the bottom.
+  const top = table.y + 8;
+  const h = table.h - 30;
   return {
     table,
     split,
-    reporting: { x: table.x, y: table.y, w: split - table.x, h: table.h },
-    desk: { x: split, y: table.y, w: table.x + table.w - split, h: table.h },
+    reporting: { x: table.x + 12, y: top, w: split - 6 - (table.x + 12), h },
+    desk: { x: split + 6, y: top, w: table.x + table.w - 8 - (split + 6), h },
     editorSeat: { x: r.x + r.w - 30, y: table.y + table.h / 2 - 8 },
     reporterSeat: (i: number) => ({ x: table.x + 28 + i * 48, y: table.y - 12 }),
   };
@@ -105,10 +114,39 @@ function seatMap(people: Person[]): Map<string, Pt> {
   return seats;
 }
 
-// ---- Bubble packing ----------------------------------------------------------------
+// ---- Page layout -------------------------------------------------------------------
+// Pages sit in rows inside their zone, most urgent first. If a zone ever has more
+// stories than fit, the pages in a row overlap a little (like a pile of papers)
+// instead of shrinking, so every page stays the same size.
 
-interface Placed { story: Story; r: number; x: number; y: number; hours: number; blockedTask: Task | undefined }
-type Node = SimulationNodeDatum & { id: string; r: number };
+interface Placed { story: Story; x: number; y: number; hours: number; blockedTask: Task | undefined }
+
+function gridIn(zone: Rect, n: number): Pt[] {
+  const cols = Math.max(1, Math.floor((zone.w + GAP_X) / (PAGE_W + GAP_X)));
+  const maxRows = Math.max(1, Math.floor((zone.h + GAP_Y) / (PAGE_H + GAP_Y)));
+  let perRow = cols;
+  let rows = Math.ceil(n / cols);
+  let stepX = PAGE_W + GAP_X;
+  if (rows > maxRows) {
+    rows = maxRows;
+    perRow = Math.ceil(n / rows);
+    stepX = perRow > 1 ? Math.min(stepX, (zone.w - PAGE_W) / (perRow - 1)) : 0;
+  }
+  const stepY = PAGE_H + GAP_Y;
+  const blockH = PAGE_H + (rows - 1) * stepY;
+  const pts: Pt[] = [];
+  for (let i = 0; i < n; i++) {
+    const row = Math.floor(i / perRow);
+    const col = i % perRow;
+    const inRow = Math.min(perRow, n - row * perRow);
+    const rowW = PAGE_W + (inRow - 1) * stepX;
+    pts.push({
+      x: zone.x + (zone.w - rowW) / 2 + col * stepX + PAGE_W / 2,
+      y: zone.y + (zone.h - blockH) / 2 + row * stepY + PAGE_H / 2,
+    });
+  }
+  return pts;
+}
 
 function layout(stories: Story[], tasks: Task[], now: number): Placed[] {
   const groups = new Map<string, Story[]>();
@@ -119,32 +157,11 @@ function layout(stories: Story[], tasks: Task[], now: number): Placed[] {
   const out: Placed[] = [];
   groups.forEach((group) => {
     const zone = zoneRect(group[0].stage, group[0].deskId);
-    const cx = zone.x + zone.w / 2;
-    const cy = zone.y + zone.h / 2;
-    const sorted = [...group].sort((a, b) => a.id.localeCompare(b.id));
-    const nodes: Node[] = sorted.map((s, i) => {
-      const r = bubbleRadius(hoursUntil(s.nextDeadline, now)) * FLOOR_SCALE;
-      const spread = Math.min(zone.w / (sorted.length + 1), 70);
-      return { id: s.id, r, x: cx + (i - (sorted.length - 1) / 2) * spread, y: cy + (i % 2 ? 8 : -8) };
-    });
-    const sim = forceSimulation(nodes)
-      .force('x', forceX(cx).strength(0.05))
-      .force('y', forceY(cy).strength(0.1))
-      .force('collide', forceCollide<Node>((d) => d.r * 1.12 + 5).iterations(3))
-      .stop();
-    for (let i = 0; i < 140; i++) {
-      sim.tick();
-      for (const n of nodes) {
-        const mx = n.r * 0.78 + 5; // half page width
-        const my = n.r + 5;        // half page height
-        n.x = Math.min(Math.max(n.x ?? cx, zone.x + mx), zone.x + zone.w - mx);
-        n.y = Math.min(Math.max(n.y ?? cy, zone.y + my), zone.y + zone.h - my);
-      }
-    }
-    nodes.forEach((n, i) => {
-      const story = sorted[i];
+    const sorted = [...group].sort((a, b) => a.nextDeadline.localeCompare(b.nextDeadline) || a.id.localeCompare(b.id));
+    const pts = gridIn(zone, sorted.length);
+    sorted.forEach((story, i) => {
       out.push({
-        story, r: n.r, x: n.x ?? cx, y: n.y ?? cy,
+        story, x: pts[i].x, y: pts[i].y,
         hours: hoursUntil(story.nextDeadline, now),
         blockedTask: tasks.find((t) => t.storyId === story.id && t.status === 'blocked'),
       });
@@ -290,7 +307,7 @@ export function NewsroomMap(props: MapProps) {
             className="floor__rim" />
         </g>
 
-        {/* Strings (under the bubbles and seats) */}
+        {/* Strings (under the pages and seats) */}
         <g className="strings">
           {shown.map((th) => {
             const waiting = th.task.status !== 'active';
@@ -399,51 +416,55 @@ const Seat = memo(function Seat({ person, at, tasks, you, selected, dim, onSelec
   );
 });
 
-// Split a slug onto at most two lines that fit across the page.
-function slugLines(slug: string, width: number) {
-  const max = Math.max(4, Math.floor((width * 0.86) / 4.9));
-  if (slug.length <= max) return [slug];
+// Wrap a slug onto up to three lines that fit across a page, breaking after the
+// hyphens (TUITION- / HIKE). A word that's too long on its own is cut with "…".
+const SLUG_CHARS = 9;
+function slugLines(slug: string, max = SLUG_CHARS, maxLines = 3) {
   const parts = slug.split('-');
-  let best = [slug.slice(0, max - 1) + '…'];
-  for (let i = 1; i < parts.length; i++) {
-    const a = parts.slice(0, i).join('-');
-    const b = parts.slice(i).join('-');
-    if (a.length <= max && b.length <= max) return [a, b];
-    if (a.length <= max) best = [a, b.length > max ? b.slice(0, max - 1) + '…' : b];
+  const words = parts.map((p, i) => (i < parts.length - 1 ? `${p}-` : p));
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    if (!cur) cur = w;
+    else if ((cur + w).length <= max || (cur + w).replace(/-$/, '').length <= max) cur += w;
+    else { lines.push(cur); cur = w; }
   }
-  return best;
+  if (cur) lines.push(cur);
+  const cut = (l: string) => {
+    const t = l.length > max ? l.replace(/-$/, '') : l;
+    return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+  };
+  const out = lines.slice(0, maxLines).map(cut);
+  if (lines.length > maxLines) out[maxLines - 1] = `${out[maxLines - 1].replace(/[-…]$/, '').slice(0, max - 1)}…`;
+  return out;
 }
 
 // A story on the floor is drawn as a newspaper page (as in the Figma prototype):
-// a masthead band in the desk's color, the slug, and the countdown. Page size
-// still means "due sooner". Hover, tap-to-preview and click work as before, and
-// the page can be dragged to a spot on the floor to hand the story off.
-const PAGE_W = 1.56; // page width / r
-const PAGE_H = 2;    // page height / r
-
+// a masthead band in the desk's color, the slug, and the countdown in its urgency
+// color. Hover, tap-to-preview and click work as before, and the page can be
+// dragged to a spot on the floor to hand the story off.
 const Article = memo(function Article({ p, selected, preview, dim, onHover, onPreview, onSelect }: {
   p: Placed; selected: boolean; preview: boolean; dim: boolean;
   onHover: MapProps['onHover']; onPreview: MapProps['onPreview']; onSelect: MapProps['onSelect'];
 }) {
-  const { story, r, x, y, hours, blockedTask } = p;
+  const { story, x, y, hours, blockedTask } = p;
   const { setNodeRef, listeners, isDragging } = useDraggable({ id: `map:${story.id}`, data: { storyId: story.id } });
   // Mouse and touch start a drag; the keyboard opens the story (drag by keyboard from the budget card).
   const { onKeyDown: _keyboardDrag, ...dragListeners } = listeners ?? {};
   void _keyboardDrag;
   const pointerType = useRef<string>('mouse');
-  const w = r * PAGE_W;
-  const h = r * PAGE_H;
+  const w = PAGE_W;
+  const h = PAGE_H;
   const left = -w / 2;
   const top = -h / 2;
-  const band = Math.max(4, h * 0.15);
-  const lines = r >= 15 ? slugLines(story.slug, w) : [];
-  const showTime = r >= 21;
+  const band = 8;
+  const lines = slugLines(story.slug);
   const color = `var(--desk-${story.deskId})`;
   const u = urgencyOf(hours);
   const rectOf = (el: Element) => el.getBoundingClientRect();
-  const lh = 8.5;
-  const block = lines.length * lh + (showTime ? lh + 1.5 : 0);
-  const firstBaseline = top + band + (h - band - block) / 2 + 6.5;
+  const lh = 7.4;
+  const block = lines.length * lh + lh + 1.5; // slug lines + countdown
+  const firstBaseline = top + band + (h - band - block) / 2 + 5.8;
   const ring = blockedTask ? 9 : 4.5;
 
   return (
@@ -479,17 +500,12 @@ const Article = memo(function Article({ p, selected, preview, dim, onHover, onPr
       <rect x={left} y={top} width={w} height={h} rx={2.5} className="article__tint" style={{ fill: color }} />
       <path d={`M${left} ${top + band} V${top + 2.5} Q${left} ${top} ${left + 2.5} ${top} H${left + w - 2.5} Q${left + w} ${top} ${left + w} ${top + 2.5} V${top + band} Z`}
         className="article__band" style={{ fill: color }} />
-      {lines.length === 0 && [0.34, 0.56, 0.78].map((f, i) => (
-        <line key={i} x1={left + w * 0.18} x2={left + w * (i === 2 ? 0.58 : 0.82)} y1={top + h * f} y2={top + h * f} className="article__rule" />
-      ))}
       {lines.map((line, i) => (
         <text key={i} y={firstBaseline + i * lh} className="article__slug">{line}</text>
       ))}
-      {showTime && (
-        <text y={firstBaseline + lines.length * lh + 1.5} className="article__time" style={{ fill: `var(--urgency-${u})` }}>
-          {formatCountdown(hours)}
-        </text>
-      )}
+      <text y={firstBaseline + lines.length * lh + 1.5} className="article__time" style={{ fill: `var(--urgency-${u})` }}>
+        {formatCountdown(hours)}
+      </text>
       {story.stage === 'ready' && <circle cy={top + 1} r={3.2} className="article__pin" />}
       {blockedTask && (
         <g transform={`translate(${w / 2 + 3} ${top - 3})`}>

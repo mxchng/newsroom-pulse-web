@@ -1,6 +1,5 @@
 // Pure helpers shared by the views. No React in here, so they're easy to test.
 
-import { scaleLog } from 'd3-scale';
 import type { Person, Stage, Story, Task, TaskStatus, TaskType, Weight } from '../data/types';
 import { STATUS_LABEL, TASK_LABEL } from '../data/types';
 
@@ -46,7 +45,10 @@ export function formatCountdown(hours: number) {
     const h = -hours;
     return h < 1 ? `${Math.round(h * 60)}m overdue` : `${Math.floor(h)}h ${Math.round((h % 1) * 60)}m overdue`;
   }
-  if (hours < 1) return `${Math.max(1, Math.round(hours * 60))}m`;
+  if (hours < 1) {
+    const m = Math.max(1, Math.round(hours * 60));
+    return m >= 60 ? '1h' : `${m}m`; // 59.6 minutes reads as "1h", not "60m"
+  }
   if (hours < 24) {
     const m = Math.round((hours % 1) * 60);
     return m === 0 || m === 60 ? `${Math.round(hours)}h` : `${Math.floor(hours)}h ${m}m`;
@@ -67,17 +69,6 @@ export function timeAgo(isoTime: string, now: number) {
   const h = Math.round(mins / 60);
   if (h < 24) return `${h}h ago`;
   return `${Math.round(h / 24)}d ago`;
-}
-
-// Bubble radius: bigger the closer the next deadline is. A log scale keeps the
-// difference between "1 hour" and "6 hours" visible, which matters more on a
-// production night than "2 days" vs "3 days". Anything overdue gets the max.
-export const R_MIN = 14;
-export const R_MAX = 42;
-const radiusScale = scaleLog().domain([1, 49]).range([R_MAX, R_MIN]).clamp(true);
-
-export function bubbleRadius(hours: number) {
-  return radiusScale(Math.max(0, hours) + 1);
 }
 
 // ---- Stories ---------------------------------------------------------------

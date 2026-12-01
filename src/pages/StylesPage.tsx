@@ -3,10 +3,11 @@
 // always shows what the app is actually using.
 
 import { useEffect, useState } from 'react';
-import { DeskFlag, LoadBar, Pips, StatusFlag, TaskIcon, UrgencyChip } from '../components/ui';
+import { PAGE_H, PAGE_W } from '../components/NewsroomMap';
+import { DeskFlag, LoadBar, Pips, StageFlag, StatusFlag, TaskIcon, UrgencyChip } from '../components/ui';
 import type { TaskType, Weight } from '../data/types';
-import { STATUS_LABEL, TASK_LABEL, TASK_STATUSES } from '../data/types';
-import { bubbleRadius, URGENCY_LABEL, type Urgency } from '../lib/logic';
+import { STAGES, STATUS_LABEL, TASK_LABEL, TASK_STATUSES } from '../data/types';
+import { formatCountdown, URGENCY_LABEL, urgencyOf, type Urgency } from '../lib/logic';
 
 function useToken(name: string) {
   const [v, setV] = useState('');
@@ -28,24 +29,30 @@ const URGENCIES: [Urgency, number][] = [['now', 1.2], ['soon', 4], ['today', 12]
 const WEIGHTS: Weight[] = ['S', 'M', 'L'];
 const TASKS: TaskType[] = ['photo', 'source', 'factcheck', 'edit'];
 
-// A story as drawn on the floor: a newspaper page, sized by time to deadline.
-function PageSwatch({ hours, deskId = 'city', blocked = false, box = 110 }: { hours: number; deskId?: string; blocked?: boolean; box?: number }) {
-  const r = bubbleRadius(hours) * 0.82;
-  const w = r * 1.56;
-  const h = r * 2;
+// A story as drawn on the floor: a newspaper page. Every page is the same size;
+// the countdown color carries the urgency.
+function PageSwatch({ hours, deskId = 'city', slug = 'OFF-CAMPUS-HOUSING', blocked = false, box = 96 }: {
+  hours: number; deskId?: string; slug?: string; blocked?: boolean; box?: number;
+}) {
+  const w = PAGE_W * 1.5;
+  const h = PAGE_H * 1.5;
   const x = box / 2 - w / 2;
   const y = box / 2 - h / 2;
-  const band = Math.max(4, h * 0.15);
+  const band = 12;
   const color = `var(--desk-${deskId})`;
+  const lines = slug.split('-').map((p, i, a) => (i < a.length - 1 ? `${p}-` : p));
   return (
     <svg width={box} height={box} aria-hidden="true">
-      {blocked && <rect x={x - 4.5} y={y - 4.5} width={w + 9} height={h + 9} rx={5} className="article__blocked" />}
-      <rect x={x + 2.5} y={y + 2.5} width={w} height={h} rx={2.5} className="article__sheet" />
-      <rect x={x} y={y} width={w} height={h} rx={2.5} className="article__page" style={{ stroke: color }} />
-      <rect x={x} y={y} width={w} height={band} rx={2.5} style={{ fill: color, fillOpacity: 0.85 }} />
-      {[0.38, 0.58, 0.78].map((f, i) => (
-        <line key={i} x1={x + w * 0.18} x2={x + w * (i === 2 ? 0.58 : 0.82)} y1={y + h * f} y2={y + h * f} className="article__rule" />
+      {blocked && <rect x={x - 6} y={y - 6} width={w + 12} height={h + 12} rx={6} className="article__blocked" />}
+      <rect x={x + 3} y={y + 3} width={w} height={h} rx={3} className="article__sheet" />
+      <rect x={x} y={y} width={w} height={h} rx={3} className="article__page" style={{ stroke: color }} />
+      <path d={`M${x} ${y + band} V${y + 3} Q${x} ${y} ${x + 3} ${y} H${x + w - 3} Q${x + w} ${y} ${x + w} ${y + 3} V${y + band} Z`}
+        className="article__band" style={{ fill: color }} />
+      {lines.map((l, i) => (
+        <text key={i} x={box / 2} y={y + band + 14 + i * 10.5} className="article__slug" style={{ fontSize: 9 }}>{l}</text>
       ))}
+      <text x={box / 2} y={y + band + 16 + lines.length * 10.5} className="article__time"
+        style={{ fontSize: 9, fill: `var(--urgency-${urgencyOf(hours)})` }}>{formatCountdown(hours)}</text>
     </svg>
   );
 }
@@ -74,12 +81,13 @@ export function StylesPage() {
 
       <section className="sg">
         <h2>Flags</h2>
-        <p className="sg__note">Desk flags are tinted with the desk color. Status flags use the same words, borders and fills as the task boxes in the dependency web.</p>
+        <p className="sg__note">Budget cards show a desk flag (tinted with the desk color) and a status flag (where the story is on the floor). The story and person panels use task flags with the same words, borders and fills as the task boxes in the dependency web.</p>
         <div className="sg__stack">
-          <div className="sg__line">{DESKS.slice(0, 5).map(([id, name]) => <DeskFlag key={id} deskId={id} name={name} />)}</div>
+          <div className="sg__line">{DESKS.slice(0, 5).map(([id, name]) => <DeskFlag key={id} deskId={id} name={name} />)}<span className="sg__label">Desk</span></div>
+          <div className="sg__line">{STAGES.map((st) => <StageFlag key={st.id} stage={st.id} />)}<span className="sg__label">Status (stage)</span></div>
           <div className="sg__line">
             {TASK_STATUSES.map((st) => <StatusFlag key={st} status={st} type="photo" />)}
-            <span className="sg__label">{TASK_STATUSES.map((st) => STATUS_LABEL[st]).join(' · ')}</span>
+            <span className="sg__label">Task: {TASK_STATUSES.map((st) => STATUS_LABEL[st]).join(' · ')}</span>
           </div>
         </div>
       </section>
@@ -130,11 +138,11 @@ export function StylesPage() {
 
       <section className="sg">
         <h2>Urgency scale</h2>
-        <p className="sg__note">Time to the next deadline. Shown as the chip color, and as page size on the floor.</p>
+        <p className="sg__note">Time to the next deadline. Shown as the chip color, and as the countdown color on each page. Every page on the floor is the same size.</p>
         <div className="sg__row">
           {URGENCIES.map(([u, h]) => (
             <div key={u} className="sg__cell">
-              <PageSwatch hours={h} box={96} />
+              <PageSwatch hours={h} box={104} />
               <UrgencyChip hours={h} />
               <div className="sg__label">{URGENCY_LABEL[u]}</div>
               <Token name={`--urgency-${u}`} />
@@ -145,26 +153,33 @@ export function StylesPage() {
 
       <section className="sg">
         <h2>Blocked outline</h2>
-        <p className="sg__note">Blocked is always a dashed red outline. Urgent is size and chip color. They're separate on purpose: urgent ≠ stuck.</p>
+        <p className="sg__note">Blocked is always a dashed red outline. Urgent is the countdown and chip color. They're separate on purpose: urgent ≠ stuck.</p>
         <div className="sg__row">
           <div className="sg__cell">
-            <PageSwatch hours={1.2} blocked />
+            <PageSwatch hours={1.2} blocked box={110} />
             <div className="sg__label">Urgent and blocked</div>
           </div>
           <div className="sg__cell">
-            <PageSwatch hours={1.2} />
+            <PageSwatch hours={1.2} box={110} slug="HOOPS-OPENER" deskId="sports" />
             <div className="sg__label">Urgent, not blocked</div>
           </div>
           <div className="sg__cell">
-            <PageSwatch hours={40} blocked />
+            <PageSwatch hours={40} blocked box={110} slug="LANDLORD-FINES" deskId="investigations" />
             <div className="sg__label">Blocked, not urgent</div>
           </div>
           <div className="sg__cell sg__cell--wide">
             <div className="card card--blocked card--static">
-              <div className="card__top"><span className="card__slug">OFF-CAMPUS-HOUSING</span></div>
+              <span className="card__stripe" style={{ background: 'var(--desk-city)' }} />
+              <div className="card__top"><span className="card__slug" style={{ color: 'var(--desk-city)' }}>OFF-CAMPUS-HOUSING</span></div>
               <div className="card__headline">Blocked story card</div>
-              <div className="card__meta"><DeskFlag deskId="city" name="City" /><span className="card__stage">Reporting</span></div>
-              <div className="card__flags"><StatusFlag status="blocked" type="photo" /><StatusFlag status="todo" type="factcheck" /></div>
+              <div className="card__meta">
+                <DeskFlag deskId="city" name="City" />
+                <StageFlag stage="reporting" />
+                <span className="card__tasks">
+                  <span className="card__task is-blocked"><TaskIcon type="photo" size={13} /><Pips weight="M" color="var(--blocked)" /></span>
+                  <span className="card__task"><TaskIcon type="factcheck" size={13} /><Pips weight="M" color="var(--ink-2)" /></span>
+                </span>
+              </div>
               <div className="card__blocked">Blocked: building exterior + tenants</div>
             </div>
             <Token name="--blocked" />

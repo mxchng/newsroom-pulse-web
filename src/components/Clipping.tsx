@@ -7,7 +7,7 @@ import { STAGES, TASK_LABEL } from '../data/types';
 import type { TaskStatus } from '../data/types';
 import { canHandOff, canSetStatus, hoursUntil, loadFor, nextStatus, timeAgo, waitingOn, weeklyPoints, formatClock } from '../lib/logic';
 import { DependencyWeb } from './DependencyWeb';
-import { CloseIcon, DeskFlag, LoadBar, Pips, StatusFlag, TaskIcon, UrgencyChip } from './ui';
+import { CloseIcon, DeskFlag, LoadBar, Pips, StageFlag, StatusFlag, TaskIcon, UrgencyChip } from './ui';
 
 interface Props {
   story: Story;
@@ -58,7 +58,7 @@ export function Clipping({ story, desk, tasks, people, handoffs, activity, now, 
         <p className="clipping__deck">{story.deck}</p>
 
         <div className="clipping__meta">
-          <span className="chip chip--stage">{stage.label}</span>
+          <StageFlag stage={story.stage} />
           <UrgencyChip hours={hoursUntil(story.nextDeadline, now)} prefix={stage.due} />
           <span className="clipping__clock">{formatClock(story.nextDeadline)}</span>
         </div>

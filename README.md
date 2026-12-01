@@ -35,10 +35,10 @@ path to `index.html` so `/styles`, `/hello` and `/story/<id>` work on refresh.
 |---|---|---|---|
 | 1 | Hello world from the database | `/hello`, `src/pages/HelloPage.tsx` | Open the Vercel URL on a laptop and on an iPhone. Change the `hello` row in `app_meta` and refresh. |
 | 2 | Hello styles | `/styles`, `src/styles/tokens.css` | Every desk color, urgency level, blocked outline, load-bar state, S/M/L pip and line, typeface and task icon is on the page. Change a token and it changes everywhere. |
-| 3 | Newsroom Map + Dependency Web | `src/components/NewsroomMap.tsx`, `DependencyWeb.tsx` | The map is the newsroom floor (see below), drawn in SVG: 25 stories on 5 Print islands plus the copy desk and front-page board. Each story is a newspaper page in its desk's color; page size = time to next deadline (log scale, so 1h vs 6h is easy to see). Click a page to open its Dependency Web; click a person to open their panel (load, tasks, stories, last 3 weeks). |
+| 3 | Newsroom Map + Dependency Web | `src/components/NewsroomMap.tsx`, `DependencyWeb.tsx` | The map is the newsroom floor (see below), drawn in SVG: 25 stories on 5 Print islands plus the copy desk and front-page board. Each story is a newspaper page in its desk's color. Every page is the same size, laid out in rows (most urgent first); the countdown color shows how close the deadline is. Click a page to open its Dependency Web; click a person to open their panel (load, tasks, stories, last 3 weeks). |
 | 4 | Drag to hand off (dnd-kit) + rules | `src/pages/EicView.tsx`, `StoryCard.tsx`, `NewsroomMap.tsx`, `src/lib/logic.ts` | Drag a budget card **or a page on the floor** to one of 4 spots: back to the reporter, the desk editor, the copy desk, or the front-page board. Rules (`canHandOff`): forward one stop at a time; desk edit needs sourcing done; copy desk needs sourcing + edits done and nothing blocked; ready needs every task done. Spots that break a rule turn red while you drag, and dropping there explains why. Tasks can't start or finish before the tasks they depend on (`canSetStatus`). The same rules run in `hand_off()` and `set_task_status()` in `schema.sql`. Mouse drag starts after 6px; touch drag after a 250ms hold. |
 | 5 | Hover + sidebar | `NewsroomMap.tsx` (tooltip), `Clipping.tsx`, `PersonClipping.tsx` | Hover a page to see title, desk and deadline. Click it and the story pops out as a newspaper clipping in the sidebar (Dependency Web, tasks with Start / Mark done / Unblock, hand-off). People pop out the same way. On an iPhone the first tap shows the title, the second opens it. |
-| 7 | Budget flags + filters | `StoryCard.tsx`, `EicView.tsx`, `ui.tsx` (`DeskFlag`, `StatusFlag`) | Each card has a desk flag in the desk's color and one status flag per task, using the same words and styles as the Dependency Web. Filter the budget by desk and by status at the top of the left sidebar. |
+| 7 | Budget flags + filters | `StoryCard.tsx`, `EicView.tsx`, `ui.tsx` (`DeskFlag`, `StageFlag`, `Dropdown`) | Each card keeps its desk-colored stripe and shows a desk flag (desk color), a status flag (Reporting, Desk edit, Copy desk, Ready to publish) and its open tasks with weight pips. Two dropdowns at the top of the left sidebar filter by desk and by status. |
 | 6 | Seed data | `src/data/seed.ts`, `scripts/seed.ts` | 25 stories, 12 staff, 40 tasks (mixed S/M/L and statuses), 3 weeks of history. Taylor (photographer) starts over capacity; OFF-CAMPUS-HOUSING starts blocked. |
 
 ## The floor
@@ -59,7 +59,7 @@ So a story's stage is simply where it is on the floor: `reporting` â†’ `desk` â†
 ```
 src/
   data/        types, seed, Supabase + demo backends, store (React context)
-  lib/logic.ts load, urgency, bubble size: pure functions
+  lib/logic.ts load, urgency, hand-off and task rules: pure functions
   components/  map, dependency web, clipping, story card, small UI pieces
   pages/       EIC view, /styles, /hello
   styles/      tokens.css (the style guide) + app.css

@@ -16,14 +16,10 @@
     "@fontsource/inter": "^5.2.5",
     "@fontsource/newsreader": "^5.2.6",
     "@supabase/supabase-js": "^2.49.4",
-    "d3-force": "^3.0.0",
-    "d3-scale": "^4.0.2",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
-    "@types/d3-force": "^3.0.10",
-    "@types/d3-scale": "^4.0.9",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",

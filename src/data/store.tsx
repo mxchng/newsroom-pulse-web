@@ -56,7 +56,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true; unsubscribe(); clearTimeout(timer); };
   }, [reload]);
 
-  // The clock drives bubble size, so tick every 30 seconds.
+  // The clock drives the countdowns, so tick every 30 seconds.
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(id);
@@ -77,7 +77,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       id: `pending-${Date.now()}`, storyId, fromStage: story.stage, toStage, toPersonId, byPersonId: EIC_ID,
       at: new Date().toISOString(),
     };
-    // Move the bubble right away; put it back if the save fails.
+    // Move the page right away; put it back if the save fails.
     setSnap({
       ...snap,
       stories: snap.stories.map((s) => (s.id === storyId ? { ...s, stage: toStage } : s)),
