@@ -1,0 +1,67 @@
+/* Newsroom Pulse style guide, as code.
+   Every color, line and type choice is defined once here. Components only use
+   these variables, and /styles renders all of them. Keep this file in sync with
+   the Figma style guide. */
+
+:root {
+  /* Paper & ink */
+  --paper: #f4efe4;
+  --paper-2: #ede6d6;
+  --card: #fffcf6;
+  --rule: #dcd2bf;
+  --rule-2: #e9e1d0;
+  --ink: #1b1a17;
+  --ink-2: #4a463f;
+  --ink-3: #857f73;
+  --highlight: #f2cf4e;
+  --highlight-tint: #fbefc4;
+  --shadow: 0 1px 0 rgba(27, 26, 23, 0.06), 0 8px 24px rgba(27, 26, 23, 0.12);
+
+  /* Desk colors (one per desk; print desks hold stories) */
+  --desk-campus: #2f5d8c;
+  --desk-city: #2e7d6f;
+  --desk-investigations: #5a4a8c;
+  --desk-arts: #a2466f;
+  --desk-sports: #6f7a26;
+  --desk-masthead: #1b1a17;
+  --desk-copy: #6b6356;
+  --desk-multimedia: #8c6239;
+
+  /* Urgency scale: time to the next deadline */
+  --urgency-now: #b8321c;   /* under 2 hours */
+  --urgency-soon: #d9622b;  /* 2–6 hours */
+  --urgency-today: #b88a12; /* 6–24 hours */
+  --urgency-later: #857f73; /* more than a day */
+
+  /* Blocked: always dashed, so it never reads as "urgent" */
+  --blocked: #c21f32;
+  --blocked-tint: #f8e2df;
+  --blocked-width: 2px;
+  --blocked-dash: 5 4;
+
+  /* Load bars */
+  --load-ok: #3e7c4f;
+  --load-near: #c9971c;
+  --load-over: #c21f32;
+  --load-track: #e3d9c4;
+
+  /* Task weight: S / M / L lines (pips are 1 / 2 / 3 dots) */
+  --weight-s: 1.5px;
+  --weight-m: 3px;
+  --weight-l: 4.5px;
+
+  /* Type */
+  --font-serif: 'Newsreader', 'Iowan Old Style', Charter, Georgia, serif;
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'SF Mono', Menlo, Consolas, monospace;
+
+  --text-xs: 11px;
+  --text-sm: 13px;
+  --text-md: 15px;
+  --text-lg: 19px;
+  --text-xl: 26px;
+  --text-2xl: 34px;
+
+  --radius: 6px;
+  --radius-lg: 10px;
+}
