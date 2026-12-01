@@ -1,7 +1,8 @@
 // Small building blocks used across the app and on /styles.
 
 import type { CSSProperties, ReactNode } from 'react';
-import type { TaskType, Weight } from '../data/types';
+import type { TaskStatus, TaskType, Weight } from '../data/types';
+import { STATUS_LABEL } from '../data/types';
 import { formatCountdown, initials, urgencyOf, type LoadState } from '../lib/logic';
 
 // ---- Icons (24px grid, stroke = currentColor) -------------------------------
@@ -111,6 +112,41 @@ export function UrgencyChip({ hours, prefix }: { hours: number; prefix?: string 
       {hours < 0 ? formatCountdown(hours) : `in ${formatCountdown(hours)}`}
     </span>
   );
+}
+
+// Small rounded flags used on the budget cards, in the filters and in the panels.
+// Desk flag: tinted with the desk's color from the style guide.
+export function DeskFlag({ deskId, name, as = 'span', active, onClick, count }: {
+  deskId: string; name: string; as?: 'span' | 'button'; active?: boolean; onClick?: () => void; count?: number;
+}) {
+  const style = { '--flag': `var(--desk-${deskId})` } as CSSProperties;
+  const body = (
+    <>
+      <span className="flag__dot" />
+      {name}
+      {count !== undefined && <span className="flag__count">{count}</span>}
+    </>
+  );
+  return as === 'button'
+    ? <button type="button" className={`flag flag--desk ${active ? 'is-on' : ''}`} style={style} aria-pressed={!!active} onClick={onClick}>{body}</button>
+    : <span className="flag flag--desk" style={style}>{body}</span>;
+}
+
+// Status flag: same colors, borders and words as the task boxes in the dependency web.
+export function StatusFlag({ status, type, label, as = 'span', active, onClick, count }: {
+  status: TaskStatus; type?: TaskType; label?: string; as?: 'span' | 'button'; active?: boolean; onClick?: () => void; count?: number;
+}) {
+  const body = (
+    <>
+      {type && <TaskIcon type={type} size={11} />}
+      <span className="flag__status">{STATUS_LABEL[status]}</span>
+      {count !== undefined && <span className="flag__count">{count}</span>}
+    </>
+  );
+  const title = label ? `${label} · ${STATUS_LABEL[status]}` : STATUS_LABEL[status];
+  return as === 'button'
+    ? <button type="button" className={`flag flag--status is-${status} ${active ? 'is-on' : ''}`} aria-pressed={!!active} onClick={onClick} title={title}>{body}</button>
+    : <span className={`flag flag--status is-${status}`} title={title}>{body}</span>;
 }
 
 export function DeskTag({ deskId, name }: { deskId: string; name: string }) {

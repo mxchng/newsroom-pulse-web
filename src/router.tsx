@@ -1,6 +1,7 @@
 // A very small router: four routes don't need a library.
 //   /            Newsroom Map (EIC view)
 //   /story/:id   same view with that story's clipping open
+//   /person/:id  same view with that person's panel open
 //   /styles      style guide
 //   /hello       "Hello world" from the database
 // Set VITE_ROUTER=hash to keep the route in the URL hash instead (#styles,
@@ -13,13 +14,14 @@ const useHash = import.meta.env.VITE_ROUTER === 'hash';
 // Hash mode uses plain names: '/story/abc' <-> '#story-abc', '/styles' <-> '#styles'.
 function toHash(path: string) {
   if (path === '/' || path === '') return '';
-  const m = path.match(/^\/story\/(.+)$/);
-  return m ? `story-${m[1]}` : path.replace(/^\//, '');
+  const m = path.match(/^\/(story|person)\/(.+)$/);
+  return m ? `${m[1]}-${m[2]}` : path.replace(/^\//, '');
 }
 function fromHash(hash: string) {
   const h = hash.replace(/^#\/?/, '');
   if (!h) return '/';
   if (h.startsWith('story-')) return `/story/${h.slice(6)}`;
+  if (h.startsWith('person-')) return `/person/${h.slice(7)}`;
   return `/${h}`;
 }
 

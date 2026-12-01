@@ -5,7 +5,7 @@
 
 import { createClient } from '@supabase/supabase-js';
 import type { DataSource, HandoffInput } from './source';
-import type { Activity, Desk, Handoff, Person, Snapshot, Story, Task } from './types';
+import type { Activity, Desk, Handoff, Person, Snapshot, Story, Task, TaskStatus } from './types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>;
@@ -73,6 +73,11 @@ export function createSupabaseSource(url: string, anonKey: string): DataSource {
       });
       if (error) throw new Error(error.message);
       return toHandoff(data as Row);
+    },
+
+    async setTaskStatus(taskId: string, status: TaskStatus, byPersonId: string) {
+      const { error } = await db.rpc('set_task_status', { p_task_id: taskId, p_status: status, p_by: byPersonId });
+      if (error) throw new Error(error.message);
     },
 
     subscribe(onChange) {

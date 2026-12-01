@@ -74,7 +74,7 @@ create table if not exists app_meta (
 
 -- Row-level security: the prototype only has the EIC view, so anyone with the
 -- anon key can read. Nobody can write to the tables directly; the only write
--- path is hand_off() below.
+-- paths are hand_off() and set_task_status() below, which check the rules.
 alter table desks    enable row level security;
 alter table people   enable row level security;
 alter table stories  enable row level security;
@@ -101,6 +101,7 @@ as $$
 declare
   s stories;
   h handoffs;
+  stages text[] := array['reporting', 'desk', 'copy', 'ready'];
 begin
   if p_to_stage not in ('reporting', 'desk', 'copy', 'ready') then
     raise exception 'Unknown stage: %', p_to_stage;
@@ -109,6 +110,28 @@ begin
   select * into s from stories where id = p_story_id for update;
   if not found then
     raise exception 'Story not found: %', p_story_id;
+  end if;
+
+  -- Same rules as canHandOff() in src/lib/logic.ts: forward one stop at a time,
+  -- and each stop needs certain tasks done first. Sending a story back is allowed.
+  if array_position(stages, p_to_stage) > array_position(stages, s.stage) then
+    if array_position(stages, p_to_stage) > array_position(stages, s.stage) + 1 then
+      raise exception 'Stories move one stop at a time';
+    end if;
+    if exists (
+      select 1 from tasks t
+      where t.story_id = p_story_id and t.status <> 'done'
+        and (p_to_stage = 'ready'
+          or (p_to_stage = 'desk' and t.type = 'source')
+          or (p_to_stage = 'copy' and t.type in ('source', 'edit')))
+    ) then
+      raise exception 'Unfinished tasks have to be done before %', p_to_stage;
+    end if;
+    if p_to_stage in ('copy', 'ready') and exists (
+      select 1 from tasks t where t.story_id = p_story_id and t.status = 'blocked'
+    ) then
+      raise exception 'A blocked task has to be unblocked before %', p_to_stage;
+    end if;
   end if;
 
   update stories set stage = p_to_stage where id = p_story_id;
@@ -125,6 +148,51 @@ end;
 $$;
 
 grant execute on function hand_off(text, text, text, text) to anon, authenticated;
+
+-- Change a task's status. A task can't start or finish until the tasks it
+-- depends on are done (same rule as canSetStatus() in src/lib/logic.ts).
+create or replace function set_task_status(p_task_id text, p_status text, p_by text)
+returns tasks
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  t tasks;
+  slug text;
+begin
+  if p_status not in ('todo', 'active', 'blocked', 'done') then
+    raise exception 'Unknown status: %', p_status;
+  end if;
+
+  select * into t from tasks where id = p_task_id for update;
+  if not found then
+    raise exception 'Task not found: %', p_task_id;
+  end if;
+
+  if p_status in ('active', 'done') and exists (
+    select 1 from tasks d where d.id = any(t.depends_on) and d.status <> 'done'
+  ) then
+    raise exception '% is waiting on an earlier task', t.label;
+  end if;
+
+  update tasks
+     set status = p_status,
+         blocked_reason = case when p_status = 'blocked' then blocked_reason else null end
+   where id = p_task_id
+  returning * into t;
+
+  if p_status = 'done' then
+    select s.slug into slug from stories s where s.id = t.story_id;
+    insert into activity (at, person_id, kind, story_slug, task_type, weight, note)
+    values (now(), t.assignee_id, 'completed', slug, t.type, t.weight, 'marked done by ' || p_by);
+  end if;
+
+  return t;
+end;
+$$;
+
+grant execute on function set_task_status(text, text, text) to anon, authenticated;
 
 -- Live updates (used to keep several open browsers in sync).
 do $$

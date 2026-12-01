@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ownerForStage } from '../lib/logic';
+import { canHandOff, canSetStatus, ownerForStage } from '../lib/logic';
 import { EIC_ID } from './seed';
 import { createSource, type DataSource } from './source';
-import type { Handoff, Snapshot, Stage } from './types';
+import type { Handoff, Snapshot, Stage, TaskStatus } from './types';
 
 interface StoreValue {
   snap: Snapshot | null;
@@ -11,8 +11,12 @@ interface StoreValue {
   source: { kind: DataSource['kind']; label: string } | null;
   viewerId: string;
   handOff(storyId: string, toStage: Stage): Promise<Handoff | null>;
+  setTaskStatus(taskId: string, status: TaskStatus): Promise<void>;
   reset(): Promise<void>;
 }
+
+// A move or status change the rules don't allow (shown to the person as-is).
+export class RuleError extends Error {}
 
 const StoreContext = createContext<StoreValue | null>(null);
 
@@ -63,6 +67,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!src || !snap) return null;
     const story = snap.stories.find((s) => s.id === storyId);
     if (!story || story.stage === toStage) return null;
+    // Stage order + task dependencies (lib/logic.ts). Every way of moving a story
+    // ends up here, so the rule can't be skipped from one place but not another.
+    const check = canHandOff(story, toStage, snap.tasks, snap.people);
+    if (!check.ok) throw new RuleError(check.reason);
     const toPersonId = ownerForStage(story, toStage, snap.people);
     const before = snap;
     const optimistic: Handoff = {
@@ -85,13 +93,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [snap]);
 
+  const setTaskStatus = useCallback(async (taskId: string, status: TaskStatus) => {
+    const src = sourceRef.current;
+    if (!src || !snap) return;
+    const task = snap.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    const check = canSetStatus(task, status, snap.tasks);
+    if (!check.ok) throw new RuleError(check.reason);
+    const before = snap;
+    setSnap({
+      ...snap,
+      tasks: snap.tasks.map((t) => (t.id === taskId ? { ...t, status, blockedReason: status === 'blocked' ? t.blockedReason : null } : t)),
+    });
+    try {
+      await src.setTaskStatus(taskId, status, EIC_ID);
+    } catch (e) {
+      setSnap(before);
+      throw e;
+    }
+  }, [snap]);
+
   const reset = useCallback(async () => {
     await sourceRef.current?.reset();
     await reload();
   }, [reload]);
 
   return (
-    <StoreContext.Provider value={{ snap, error, now, source: sourceInfo, viewerId: EIC_ID, handOff, reset }}>
+    <StoreContext.Provider value={{ snap, error, now, source: sourceInfo, viewerId: EIC_ID, handOff, setTaskStatus, reset }}>
       {children}
     </StoreContext.Provider>
   );

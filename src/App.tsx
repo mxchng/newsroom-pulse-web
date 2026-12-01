@@ -8,6 +8,7 @@ export function App() {
   const path = usePath();
   const { snap, error, source, reset } = useStore();
   const storyMatch = path.match(/^\/story\/([^/]+)/);
+  const personMatch = path.match(/^\/person\/([^/]+)/);
   const page = path === '/styles' ? 'styles' : path === '/hello' ? 'hello' : 'map';
   const today = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
   const lena = snap?.people.find((p) => p.id === 'lena');
@@ -44,7 +45,8 @@ export function App() {
       {error && <div className="banner banner--error">Couldn't load data: {error}</div>}
       {!snap && !error && <div className="loading">Loading tonight's budget…</div>}
 
-      {snap && page === 'map' && <EicView selectedId={storyMatch ? decodeURIComponent(storyMatch[1]) : null} />}
+      {snap && page === 'map' && <EicView selectedId={storyMatch ? decodeURIComponent(storyMatch[1]) : null}
+        selectedPersonId={personMatch ? decodeURIComponent(personMatch[1]) : null} />}
       {page === 'styles' && <StylesPage />}
       {page === 'hello' && <HelloPage />}
     </div>

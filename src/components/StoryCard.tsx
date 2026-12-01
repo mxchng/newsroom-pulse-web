@@ -1,8 +1,8 @@
 import { useDraggable } from '@dnd-kit/core';
 import type { Desk, Person, Story, Task } from '../data/types';
-import { STAGES } from '../data/types';
+import { STAGES, TASK_STATUSES } from '../data/types';
 import { hoursUntil } from '../lib/logic';
-import { Pips, TaskIcon, UrgencyChip } from './ui';
+import { DeskFlag, StatusFlag, UrgencyChip } from './ui';
 
 interface CardProps {
   story: Story;
@@ -18,28 +18,26 @@ interface CardProps {
 export function StoryCardBody({ story, desk, tasks, people, now }: CardProps) {
   const hours = hoursUntil(story.nextDeadline, now);
   const stage = STAGES.find((s) => s.id === story.stage)!;
-  const open = tasks.filter((t) => t.status !== 'done');
   const blocked = tasks.find((t) => t.status === 'blocked');
   const blockedOwner = blocked && people.find((p) => p.id === blocked.assigneeId);
+  // Same order as the status filter: blocked first, done last.
+  const ordered = [...tasks].sort((a, b) => TASK_STATUSES.indexOf(a.status) - TASK_STATUSES.indexOf(b.status));
   return (
     <>
-      <span className="card__stripe" style={{ background: `var(--desk-${story.deskId})` }} />
       <div className="card__top">
-        <span className="card__slug" style={{ color: `var(--desk-${story.deskId})` }}>{story.slug}</span>
+        <span className="card__slug">{story.slug}</span>
         <UrgencyChip hours={hours} />
       </div>
       <div className="card__headline">{story.headline}</div>
       <div className="card__meta">
-        <span>{desk?.name ?? story.deskId} · {stage.label}</span>
-        <span className="card__tasks">
-          {open.map((t) => (
-            <span key={t.id} className={`card__task ${t.status === 'blocked' ? 'is-blocked' : ''}`} title={`${t.label} (${t.weight})`}>
-              <TaskIcon type={t.type} size={13} />
-              <Pips weight={t.weight} color={t.status === 'blocked' ? 'var(--blocked)' : 'var(--ink-2)'} />
-            </span>
-          ))}
-        </span>
+        <DeskFlag deskId={story.deskId} name={desk?.name ?? story.deskId} />
+        <span className="card__stage">{stage.label}</span>
       </div>
+      {ordered.length > 0 && (
+        <div className="card__flags" aria-label="Tasks">
+          {ordered.map((t) => <StatusFlag key={t.id} status={t.status} type={t.type} label={t.label} />)}
+        </div>
+      )}
       {blocked && (
         <div className="card__blocked">
           Blocked: {blocked.label.toLowerCase()}{blockedOwner ? ` (${blockedOwner.name})` : ''}

@@ -4,9 +4,10 @@
 import { useEffect, useState } from 'react';
 import type { Activity, Desk, Handoff, Person, Stage, Story, Task } from '../data/types';
 import { STAGES, TASK_LABEL } from '../data/types';
-import { hoursUntil, loadFor, timeAgo, weeklyPoints, formatClock } from '../lib/logic';
+import type { TaskStatus } from '../data/types';
+import { canHandOff, canSetStatus, hoursUntil, loadFor, nextStatus, timeAgo, waitingOn, weeklyPoints, formatClock } from '../lib/logic';
 import { DependencyWeb } from './DependencyWeb';
-import { CloseIcon, LoadBar, Pips, TaskIcon, UrgencyChip } from './ui';
+import { CloseIcon, DeskFlag, LoadBar, Pips, StatusFlag, TaskIcon, UrgencyChip } from './ui';
 
 interface Props {
   story: Story;
@@ -18,9 +19,10 @@ interface Props {
   now: number;
   onClose: () => void;
   onHandOff: (story: Story, stage: Stage) => void;
+  onSetStatus: (task: Task, status: TaskStatus) => void;
 }
 
-export function Clipping({ story, desk, tasks, people, handoffs, activity, now, onClose, onHandOff }: Props) {
+export function Clipping({ story, desk, tasks, people, handoffs, activity, now, onClose, onHandOff, onSetStatus }: Props) {
   const [personId, setPersonId] = useState<string | null>(null);
   useEffect(() => setPersonId(null), [story.id]);
 
@@ -46,8 +48,8 @@ export function Clipping({ story, desk, tasks, people, handoffs, activity, now, 
           <CloseIcon />
         </button>
 
-        <div className="clipping__kicker" style={{ color: `var(--desk-${story.deskId})` }}>
-          {desk?.name ?? story.deskId} <span className="clipping__slug">· {story.slug}</span>
+        <div className="clipping__kicker">
+          <DeskFlag deskId={story.deskId} name={desk?.name ?? story.deskId} /> <span className="clipping__slug">{story.slug}</span>
         </div>
         <h2 className="clipping__headline">{story.headline}</h2>
         <div className="clipping__byline">
@@ -80,29 +82,49 @@ export function Clipping({ story, desk, tasks, people, handoffs, activity, now, 
 
         <h3 className="clipping__section">Tasks</h3>
         <ul className="clipping__tasks">
-          {storyTasks.map((t) => (
-            <li key={t.id} className={`ctask is-${t.status}`}>
-              <TaskIcon type={t.type} size={16} />
-              <div className="ctask__main">
-                <div className="ctask__label">{t.label}</div>
-                <div className="ctask__who">{TASK_LABEL[t.type]} · {name(t.assigneeId)}</div>
-              </div>
-              <Pips weight={t.weight} color={t.status === 'blocked' ? 'var(--blocked)' : 'var(--ink)'} />
-              <span className={`status status--${t.status}`}>{t.status}</span>
-            </li>
-          ))}
+          {storyTasks.map((t) => {
+            const next = nextStatus(t);
+            const check = canSetStatus(t, next.to, tasks);
+            const before = waitingOn(t, tasks);
+            return (
+              <li key={t.id} className={`ctask is-${t.status}`}>
+                <TaskIcon type={t.type} size={16} />
+                <div className="ctask__main">
+                  <div className="ctask__label">{t.label}</div>
+                  <div className="ctask__who">
+                    {TASK_LABEL[t.type]} · {name(t.assigneeId)}
+                    {before.length > 0 && <span className="ctask__after"> · after {before.map((b) => b.label).join(', ')}</span>}
+                  </div>
+                </div>
+                <Pips weight={t.weight} color={t.status === 'blocked' ? 'var(--blocked)' : 'var(--ink)'} />
+                <StatusFlag status={t.status} />
+                <button className="btn btn--small ctask__action" disabled={!check.ok}
+                  title={check.ok ? `${next.label}: ${t.label}` : check.reason}
+                  onClick={() => onSetStatus(t, next.to)}>
+                  {next.label}
+                </button>
+              </li>
+            );
+          })}
         </ul>
+        <p className="clipping__hint">A task can't start or finish until the tasks it depends on (the arrows above) are done.</p>
 
         <h3 className="clipping__section">Hand off</h3>
         <div className="clipping__handoff">
-          {STAGES.map((s) => (
-            <button key={s.id} className="btn btn--stage" disabled={s.id === story.stage}
-              onClick={() => onHandOff(story, s.id)}>
-              {s.id === story.stage ? `In ${s.label}` : s.label}
-            </button>
-          ))}
+          {STAGES.map((s) => {
+            const check = s.id === story.stage ? null : canHandOff(story, s.id, tasks, people);
+            return (
+              <button key={s.id} className={`btn btn--stage ${check && !check.ok ? 'is-refused' : ''}`}
+                disabled={s.id === story.stage || (!!check && !check.ok)}
+                title={check && !check.ok ? check.reason : undefined}
+                onClick={() => onHandOff(story, s.id)}>
+                {s.id === story.stage ? `In ${s.label}` : s.label}
+                {check && !check.ok && <span className="btn__why">{check.short}</span>}
+              </button>
+            );
+          })}
         </div>
-        <p className="clipping__hint">Or drag the story card from the budget to that spot on the floor.</p>
+        <p className="clipping__hint">Stories move forward one stop at a time, and only once that stop's tasks are done. Sending a story back is always allowed. You can also drag the story on the floor or its card in the budget.</p>
 
         {history.length > 0 && (
           <>
@@ -122,6 +144,20 @@ export function Clipping({ story, desk, tasks, people, handoffs, activity, now, 
         )}
       </div>
     </aside>
+  );
+}
+
+export function WeekBars({ weeks, max }: { weeks: number[]; max: number }) {
+  return (
+    <span className="weeks">
+      {weeks.map((w, i) => (
+        <span key={i} className="weeks__col">
+          <span className="weeks__bar" style={{ height: `${(w / max) * 36}px` }} />
+          <span className="weeks__num">{w}</span>
+          <span className="weeks__label">{i === 2 ? 'This wk' : i === 1 ? 'Last wk' : '2 wks'}</span>
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -148,15 +184,7 @@ function PersonPanel({ person, tasks, activity, now, onClose }: {
       )}
       <div className="person-panel__row person-panel__row--top">
         <span>Last 3 weeks</span>
-        <span className="weeks">
-          {weeks.map((w, i) => (
-            <span key={i} className="weeks__col">
-              <span className="weeks__bar" style={{ height: `${(w / max) * 36}px` }} />
-              <span className="weeks__num">{w}</span>
-              <span className="weeks__label">{i === 2 ? 'This wk' : i === 1 ? 'Last wk' : '2 wks'}</span>
-            </span>
-          ))}
-        </span>
+        <WeekBars weeks={weeks} max={max} />
       </div>
       {load && load.open.length > 0 && (
         <div className="person-panel__open">

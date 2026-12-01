@@ -3,9 +3,9 @@
 // always shows what the app is actually using.
 
 import { useEffect, useState } from 'react';
-import { LoadBar, Pips, TaskIcon, UrgencyChip } from '../components/ui';
+import { DeskFlag, LoadBar, Pips, StatusFlag, TaskIcon, UrgencyChip } from '../components/ui';
 import type { TaskType, Weight } from '../data/types';
-import { TASK_LABEL } from '../data/types';
+import { STATUS_LABEL, TASK_LABEL, TASK_STATUSES } from '../data/types';
 import { bubbleRadius, URGENCY_LABEL, type Urgency } from '../lib/logic';
 
 function useToken(name: string) {
@@ -28,6 +28,28 @@ const URGENCIES: [Urgency, number][] = [['now', 1.2], ['soon', 4], ['today', 12]
 const WEIGHTS: Weight[] = ['S', 'M', 'L'];
 const TASKS: TaskType[] = ['photo', 'source', 'factcheck', 'edit'];
 
+// A story as drawn on the floor: a newspaper page, sized by time to deadline.
+function PageSwatch({ hours, deskId = 'city', blocked = false, box = 110 }: { hours: number; deskId?: string; blocked?: boolean; box?: number }) {
+  const r = bubbleRadius(hours) * 0.82;
+  const w = r * 1.56;
+  const h = r * 2;
+  const x = box / 2 - w / 2;
+  const y = box / 2 - h / 2;
+  const band = Math.max(4, h * 0.15);
+  const color = `var(--desk-${deskId})`;
+  return (
+    <svg width={box} height={box} aria-hidden="true">
+      {blocked && <rect x={x - 4.5} y={y - 4.5} width={w + 9} height={h + 9} rx={5} className="article__blocked" />}
+      <rect x={x + 2.5} y={y + 2.5} width={w} height={h} rx={2.5} className="article__sheet" />
+      <rect x={x} y={y} width={w} height={h} rx={2.5} className="article__page" style={{ stroke: color }} />
+      <rect x={x} y={y} width={w} height={band} rx={2.5} style={{ fill: color, fillOpacity: 0.85 }} />
+      {[0.38, 0.58, 0.78].map((f, i) => (
+        <line key={i} x1={x + w * 0.18} x2={x + w * (i === 2 ? 0.58 : 0.82)} y1={y + h * f} y2={y + h * f} className="article__rule" />
+      ))}
+    </svg>
+  );
+}
+
 export function StylesPage() {
   return (
     <main className="styles">
@@ -47,6 +69,18 @@ export function StylesPage() {
               <Token name={`--desk-${id}`} />
             </div>
           ))}
+        </div>
+      </section>
+
+      <section className="sg">
+        <h2>Flags</h2>
+        <p className="sg__note">Desk flags are tinted with the desk color. Status flags use the same words, borders and fills as the task boxes in the dependency web.</p>
+        <div className="sg__stack">
+          <div className="sg__line">{DESKS.slice(0, 5).map(([id, name]) => <DeskFlag key={id} deskId={id} name={name} />)}</div>
+          <div className="sg__line">
+            {TASK_STATUSES.map((st) => <StatusFlag key={st} status={st} type="photo" />)}
+            <span className="sg__label">{TASK_STATUSES.map((st) => STATUS_LABEL[st]).join(' · ')}</span>
+          </div>
         </div>
       </section>
 
@@ -96,13 +130,11 @@ export function StylesPage() {
 
       <section className="sg">
         <h2>Urgency scale</h2>
-        <p className="sg__note">Time to the next deadline. Shown as the chip color, and as bubble size on the map.</p>
+        <p className="sg__note">Time to the next deadline. Shown as the chip color, and as page size on the floor.</p>
         <div className="sg__row">
           {URGENCIES.map(([u, h]) => (
             <div key={u} className="sg__cell">
-              <svg width="96" height="96" aria-hidden="true">
-                <circle cx="48" cy="48" r={bubbleRadius(h)} style={{ fill: 'var(--desk-city)', fillOpacity: 0.16, stroke: 'var(--desk-city)', strokeWidth: 1.5 }} />
-              </svg>
+              <PageSwatch hours={h} box={96} />
               <UrgencyChip hours={h} />
               <div className="sg__label">{URGENCY_LABEL[u]}</div>
               <Token name={`--urgency-${u}`} />
@@ -113,33 +145,26 @@ export function StylesPage() {
 
       <section className="sg">
         <h2>Blocked outline</h2>
-        <p className="sg__note">Blocked is always a dashed red ring. Urgent is size and chip color. They're separate on purpose: urgent ≠ stuck.</p>
+        <p className="sg__note">Blocked is always a dashed red outline. Urgent is size and chip color. They're separate on purpose: urgent ≠ stuck.</p>
         <div className="sg__row">
           <div className="sg__cell">
-            <svg width="110" height="110" aria-hidden="true">
-              <circle cx="55" cy="55" r={bubbleRadius(1.2) + 5} className="bubble__blocked" />
-              <circle cx="55" cy="55" r={bubbleRadius(1.2)} style={{ fill: 'var(--desk-city)', fillOpacity: 0.16, stroke: 'var(--desk-city)', strokeWidth: 1.5 }} />
-            </svg>
+            <PageSwatch hours={1.2} blocked />
             <div className="sg__label">Urgent and blocked</div>
           </div>
           <div className="sg__cell">
-            <svg width="110" height="110" aria-hidden="true">
-              <circle cx="55" cy="55" r={bubbleRadius(1.2)} style={{ fill: 'var(--desk-city)', fillOpacity: 0.16, stroke: 'var(--desk-city)', strokeWidth: 1.5 }} />
-            </svg>
+            <PageSwatch hours={1.2} />
             <div className="sg__label">Urgent, not blocked</div>
           </div>
           <div className="sg__cell">
-            <svg width="110" height="110" aria-hidden="true">
-              <circle cx="55" cy="55" r={bubbleRadius(40) + 5} className="bubble__blocked" />
-              <circle cx="55" cy="55" r={bubbleRadius(40)} style={{ fill: 'var(--desk-city)', fillOpacity: 0.16, stroke: 'var(--desk-city)', strokeWidth: 1.5 }} />
-            </svg>
+            <PageSwatch hours={40} blocked />
             <div className="sg__label">Blocked, not urgent</div>
           </div>
           <div className="sg__cell sg__cell--wide">
             <div className="card card--blocked card--static">
-              <span className="card__stripe" style={{ background: 'var(--desk-city)' }} />
-              <div className="card__top"><span className="card__slug" style={{ color: 'var(--desk-city)' }}>OFF-CAMPUS-HOUSING</span></div>
+              <div className="card__top"><span className="card__slug">OFF-CAMPUS-HOUSING</span></div>
               <div className="card__headline">Blocked story card</div>
+              <div className="card__meta"><DeskFlag deskId="city" name="City" /><span className="card__stage">Reporting</span></div>
+              <div className="card__flags"><StatusFlag status="blocked" type="photo" /><StatusFlag status="todo" type="factcheck" /></div>
               <div className="card__blocked">Blocked: building exterior + tenants</div>
             </div>
             <Token name="--blocked" />

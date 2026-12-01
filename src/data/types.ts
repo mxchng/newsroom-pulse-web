@@ -15,6 +15,16 @@ export const STAGES: { id: Stage; label: string; due: string }[] = [
   { id: 'ready', label: 'Ready to publish', due: 'Publishes' },
 ];
 
+// One set of status words, used by the dependency web, the status flags on the
+// budget cards and the status filter, so they always match.
+export const TASK_STATUSES: TaskStatus[] = ['blocked', 'active', 'todo', 'done'];
+export const STATUS_LABEL: Record<TaskStatus, string> = {
+  blocked: 'Blocked',
+  active: 'Active',
+  todo: 'To do',
+  done: 'Done',
+};
+
 export const TASK_LABEL: Record<TaskType, string> = {
   photo: 'Photo',
   source: 'Source',

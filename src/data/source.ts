@@ -1,4 +1,4 @@
-import type { Handoff, Snapshot, Stage } from './types';
+import type { Handoff, Snapshot, Stage, TaskStatus } from './types';
 
 export interface HandoffInput {
   storyId: string;
@@ -15,6 +15,7 @@ export interface DataSource {
   label: string;
   load(): Promise<Snapshot>;
   handOff(input: HandoffInput): Promise<Handoff>;
+  setTaskStatus(taskId: string, status: TaskStatus, byPersonId: string): Promise<void>;
   subscribe(onChange: () => void): () => void;
   reset(): Promise<void>;
 }

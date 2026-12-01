@@ -3,6 +3,7 @@
 // (S/M/L), dashed red = blocked, arrows between tasks = "has to happen first".
 
 import type { Person, Story, Task } from '../data/types';
+import { STATUS_LABEL } from '../data/types';
 import { loadFor, initials } from '../lib/logic';
 import { TaskGlyph, weightVar } from './ui';
 
@@ -178,7 +179,7 @@ export function DependencyWeb({ story, storyTasks: unordered, allTasks, people, 
             <rect width={TW} height={TH} rx={7} className="web__task-box" />
             <TaskGlyph type={t.type} x={16} y={TH / 2} size={16} color={t.status === 'blocked' ? 'var(--blocked)' : 'var(--ink)'} />
             <text x={30} y={17} className="web__task-label">{fit(t.label, 14)}</text>
-            <text x={30} y={31} className="web__task-status">{t.status === 'blocked' ? 'BLOCKED' : t.status.toUpperCase()}</text>
+            <text x={30} y={31} className="web__task-status">{STATUS_LABEL[t.status].toUpperCase()}</text>
             {[0, 1, 2].map((i) => (
               <circle key={i} cx={TW - 26 + i * 8} cy={30} r={2.6}
                 className={i < ({ S: 1, M: 2, L: 3 } as const)[t.weight] ? 'web__pip is-on' : 'web__pip'} />

@@ -1,7 +1,8 @@
 // Pure helpers shared by the views. No React in here, so they're easy to test.
 
 import { scaleLog } from 'd3-scale';
-import type { Person, Story, Task, Weight } from '../data/types';
+import type { Person, Stage, Story, Task, TaskStatus, TaskType, Weight } from '../data/types';
+import { STATUS_LABEL, TASK_LABEL } from '../data/types';
 
 export const POINTS: Record<Weight, number> = { S: 1, M: 2, L: 3 };
 
@@ -91,6 +92,80 @@ export function isBlocked(story: Story, tasks: Task[]) {
 
 export function initials(name: string) {
   return name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
+}
+
+// ---- Rules: stage order and task dependencies ------------------------------------
+// The same checks run everywhere a story can move (dragging a budget card, dragging
+// a story on the floor, the hand-off buttons) and everywhere a task can change.
+//
+// 1. Stage order: reporting → desk edit → copy desk → ready. A story moves forward
+//    one stop at a time. Sending it back is always allowed.
+// 2. Each stop needs certain tasks finished first:
+//      desk edit: sourcing is done
+//      copy desk: sourcing and edits are done, and nothing is blocked
+//      ready:     every task is done
+// 3. A task can't start or finish until the tasks it depends on are done.
+
+const STAGE_ORDER: Stage[] = ['reporting', 'desk', 'copy', 'ready'];
+const NEEDS_DONE: Record<Stage, TaskType[] | 'all'> = {
+  reporting: [],
+  desk: ['source'],
+  copy: ['source', 'edit'],
+  ready: 'all',
+};
+const STAGE_NAME: Record<Stage, string> = { reporting: 'Reporting', desk: 'Desk edit', copy: 'Copy desk', ready: 'Ready to publish' };
+
+export type Check = { ok: true } | { ok: false; reason: string; short: string };
+
+const personName = (people: Person[], id: string) => people.find((p) => p.id === id)?.name ?? id;
+
+export function canHandOff(story: Story, toStage: Stage, tasks: Task[], people: Person[]): Check {
+  const from = STAGE_ORDER.indexOf(story.stage);
+  const to = STAGE_ORDER.indexOf(toStage);
+  if (to === from) return { ok: false, reason: `${story.slug} is already at ${STAGE_NAME[toStage]}.`, short: 'It’s here now' };
+  if (to < from) return { ok: true }; // sending it back is always fine
+  if (to > from + 1) {
+    const next = STAGE_ORDER[from + 1];
+    return { ok: false, reason: `Stories move one stop at a time. ${story.slug} goes to ${STAGE_NAME[next]} next.`, short: `Next stop: ${STAGE_NAME[next]}` };
+  }
+  const own = tasks.filter((t) => t.storyId === story.id);
+  const need = NEEDS_DONE[toStage];
+  const missing = own.filter((t) => t.status !== 'done' && (need === 'all' || need.includes(t.type)));
+  if (missing.length) {
+    const list = missing.map((t) => `${t.label} (${personName(people, t.assigneeId)}, ${STATUS_LABEL[t.status].toLowerCase()})`).join('; ');
+    const types = [...new Set(missing.map((t) => TASK_LABEL[t.type]))].join(', ');
+    return { ok: false, reason: `${STAGE_NAME[toStage]} has to wait for: ${list}.`, short: `Waiting on ${types}` };
+  }
+  const blocked = own.find((t) => t.status === 'blocked');
+  if (blocked && (toStage === 'copy' || toStage === 'ready')) {
+    return { ok: false, reason: `${blocked.label} is blocked. Unblock it before ${STAGE_NAME[toStage]}.`, short: `Blocked: ${TASK_LABEL[blocked.type]}` };
+  }
+  return { ok: true };
+}
+
+// Tasks this one is still waiting on.
+export function waitingOn(task: Task, tasks: Task[]) {
+  return task.dependsOn.map((id) => tasks.find((t) => t.id === id)).filter((t): t is Task => !!t && t.status !== 'done');
+}
+
+export function canSetStatus(task: Task, to: TaskStatus, tasks: Task[]): Check {
+  if (task.status === to) return { ok: false, reason: `Already ${STATUS_LABEL[to].toLowerCase()}.`, short: 'No change' };
+  if (to === 'active' || to === 'done') {
+    const before = waitingOn(task, tasks);
+    if (before.length) {
+      const names = before.map((t) => t.label).join(', ');
+      return { ok: false, reason: `${task.label} has to wait for: ${names}.`, short: `After ${names}` };
+    }
+  }
+  return { ok: true };
+}
+
+// The one next step offered for a task in the story panel.
+export function nextStatus(task: Task): { to: TaskStatus; label: string } {
+  if (task.status === 'todo') return { to: 'active', label: 'Start' };
+  if (task.status === 'active') return { to: 'done', label: 'Mark done' };
+  if (task.status === 'blocked') return { to: 'active', label: 'Unblock' };
+  return { to: 'active', label: 'Reopen' };
 }
 
 // Who has the story when it sits in a stage (where it is on the floor).

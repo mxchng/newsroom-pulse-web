@@ -7,18 +7,19 @@
 // - Stories ready to publish are pinned to the front-page board by the EIC's office.
 // - Red strings run from a story to whoever it's waiting on. Dashed red = not
 //   accepted yet, a knot = blocked, solid ink with a check = accepted.
-// - Bubble size = time to the next deadline (bigger = sooner).
+// - Each story is a newspaper page; page size = time to the next deadline (bigger = sooner).
+// - Click a person to open their panel; drag a page to hand the story off.
 
 import { forceCollide, forceSimulation, forceX, forceY, type SimulationNodeDatum } from 'd3-force';
 import { memo, useMemo, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
-import { useDroppable } from '@dnd-kit/core';
+import { useDraggable, useDroppable } from '@dnd-kit/core';
 import type { Desk, Person, Stage, Story, Task, Weight } from '../data/types';
-import { bubbleRadius, formatCountdown, hoursUntil, initials, loadFor, ownerForStage, urgencyOf } from '../lib/logic';
+import { bubbleRadius, formatCountdown, hoursUntil, initials, loadFor, ownerForStage, urgencyOf, type Check } from '../lib/logic';
 import { TaskGlyph } from './ui';
 
 export const MAP_W = 1100;
 export const MAP_H = 652;
-const FLOOR_SCALE = 0.72; // bubbles are a bit smaller on the floor than on /styles
+const FLOOR_SCALE = 0.82; // pages are a bit smaller on the floor than the bubble scale
 
 type Rect = { x: number; y: number; w: number; h: number };
 type Pt = { x: number; y: number };
@@ -129,14 +130,15 @@ function layout(stories: Story[], tasks: Task[], now: number): Placed[] {
     const sim = forceSimulation(nodes)
       .force('x', forceX(cx).strength(0.05))
       .force('y', forceY(cy).strength(0.1))
-      .force('collide', forceCollide<Node>((d) => d.r + 5).iterations(3))
+      .force('collide', forceCollide<Node>((d) => d.r * 1.12 + 5).iterations(3))
       .stop();
     for (let i = 0; i < 140; i++) {
       sim.tick();
       for (const n of nodes) {
-        const m = n.r + 5;
-        n.x = Math.min(Math.max(n.x ?? cx, zone.x + m), zone.x + zone.w - m);
-        n.y = Math.min(Math.max(n.y ?? cy, zone.y + m), zone.y + zone.h - m);
+        const mx = n.r * 0.78 + 5; // half page width
+        const my = n.r + 5;        // half page height
+        n.x = Math.min(Math.max(n.x ?? cx, zone.x + mx), zone.x + zone.w - mx);
+        n.y = Math.min(Math.max(n.y ?? cy, zone.y + my), zone.y + zone.h - my);
       }
     }
     nodes.forEach((n, i) => {
@@ -192,22 +194,35 @@ interface MapProps {
   selectedId: string | null;
   previewId: string | null;
   focusId: string | null; // hovered / previewed / selected story: always show its strings
+  personId: string | null; // selected person: light up their stories and strings
   stringMode: StringMode;
   dragging: { deskId: string; stage: Stage } | null;
+  dropCheck: ((stage: Stage) => Check) | null; // the rules, for the story being dragged
+  onSelectPerson: (person: Person) => void;
   onHover: (story: Story | null, rect?: DOMRect) => void;
   onPreview: (story: Story, rect: DOMRect) => void; // first tap on touch
   onSelect: (story: Story) => void;
 }
 
 export function NewsroomMap(props: MapProps) {
-  const { stories, desks, tasks, people, now, selectedId, focusId, stringMode, dragging } = props;
+  const { stories, desks, tasks, people, now, selectedId, focusId, personId, stringMode, dragging, dropCheck } = props;
   const seats = useMemo(() => seatMap(people), [people]);
   const placed = useMemo(() => layout(stories, tasks, now), [stories, tasks, now]);
   const zones = useMemo(() => dropZones(desks, people), [desks, people]);
   const allThreads = useMemo(() => threads(placed, tasks, people, seats), [placed, tasks, people, seats]);
-  // Always show the focused story's strings; otherwise it depends on the toggle.
+  // A person's stories: the ones they wrote, edit, or have an open task on.
+  const related = useMemo(() => {
+    if (!personId) return null;
+    const ids = new Set<string>();
+    for (const s of stories) if (s.writerId === personId || s.editorId === personId) ids.add(s.id);
+    for (const t of tasks) if (t.assigneeId === personId && t.status !== 'done') ids.add(t.storyId);
+    return ids;
+  }, [personId, stories, tasks]);
+  const isFocused = (th: Thread) => th.storyId === focusId || (!!personId && th.task.assigneeId === personId);
+  const anyFocus = !!focusId || !!personId;
+  // Always show the focused story's (or person's) strings; otherwise it depends on the toggle.
   const shown = allThreads.filter((th) =>
-    th.storyId === focusId ||
+    isFocused(th) ||
     stringMode === 'all' ||
     (stringMode === 'waiting' && th.task.status !== 'active') ||
     th.task.status === 'blocked');
@@ -279,8 +294,8 @@ export function NewsroomMap(props: MapProps) {
         <g className="strings">
           {shown.map((th) => {
             const waiting = th.task.status !== 'active';
-            const focused = th.storyId === focusId;
-            const dim = !!focusId && !focused;
+            const focused = isFocused(th);
+            const dim = anyFocus && !focused;
             const knot = qAt(0.5, th.from, th.c, th.to);
             const tick = qAt(0.82, th.from, th.c, th.to);
             return (
@@ -309,13 +324,14 @@ export function NewsroomMap(props: MapProps) {
         {people.map((p) => {
           const at = seats.get(p.id);
           if (!at) return null;
-          return <Seat key={p.id} person={p} at={at} tasks={tasks} you={p.role === 'Editor-in-chief'} />;
+          return <Seat key={p.id} person={p} at={at} tasks={tasks} you={p.role === 'Editor-in-chief'}
+            selected={p.id === personId} dim={!!personId && p.id !== personId} onSelect={props.onSelectPerson} />;
         })}
 
         {/* Stories */}
         {placed.map((p) => (
-          <Bubble key={p.story.id} p={p} selected={p.story.id === selectedId} preview={p.story.id === props.previewId}
-            dim={!!selectedId && p.story.id !== selectedId}
+          <Article key={p.story.id} p={p} selected={p.story.id === selectedId} preview={p.story.id === props.previewId}
+            dim={(!!selectedId && p.story.id !== selectedId) || (!!related && !related.has(p.story.id))}
             onHover={props.onHover} onPreview={props.onPreview} onSelect={props.onSelect} />
         ))}
       </svg>
@@ -326,32 +342,44 @@ export function NewsroomMap(props: MapProps) {
         {zones.map((z) => {
           const enabled = !!dragging && (z.deskId === null || z.deskId === dragging.deskId);
           const current = !!dragging && enabled && z.stage === dragging.stage;
-          return <FloorDropZone key={z.id} zone={z} enabled={enabled} current={current} />;
+          // Spots the rules don't allow stay droppable (so a drop explains why), but look refused.
+          const check = enabled && !current && dropCheck ? dropCheck(z.stage) : null;
+          return <FloorDropZone key={z.id} zone={z} enabled={enabled} current={current} refused={check && !check.ok ? check.short : null} />;
         })}
       </div>
     </div>
   );
 }
 
-function FloorDropZone({ zone, enabled, current }: { zone: DropZone; enabled: boolean; current: boolean }) {
+function FloorDropZone({ zone, enabled, current, refused }: { zone: DropZone; enabled: boolean; current: boolean; refused: string | null }) {
   const { setNodeRef, isOver } = useDroppable({ id: zone.id, data: { stage: zone.stage }, disabled: !enabled });
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
   return (
     <div ref={setNodeRef}
-      className={`map__drop ${enabled ? 'is-enabled' : ''} ${isOver ? 'is-over' : ''} ${current ? 'is-current' : ''}`}
+      className={`map__drop ${enabled ? 'is-enabled' : ''} ${isOver ? 'is-over' : ''} ${current ? 'is-current' : ''} ${refused ? 'is-refused' : ''}`}
       style={{ left: pct(zone.rect.x, MAP_W), top: pct(zone.rect.y, MAP_H), width: pct(zone.rect.w, MAP_W), height: pct(zone.rect.h, MAP_H) }}
       data-zone={zone.id} data-stage={zone.stage}>
-      <span className="map__drop-label">{current ? 'It’s here now' : zone.label}</span>
+      <span className="map__drop-label">{current ? 'It’s here now' : refused ? `${zone.label} · ${refused}` : zone.label}</span>
     </div>
   );
 }
 
-const Seat = memo(function Seat({ person, at, tasks, you }: { person: Person; at: Pt; tasks: Task[]; you: boolean }) {
+// People are clickable, like stories: their panel opens on the right.
+const Seat = memo(function Seat({ person, at, tasks, you, selected, dim, onSelect }: {
+  person: Person; at: Pt; tasks: Task[]; you: boolean; selected: boolean; dim: boolean; onSelect: (p: Person) => void;
+}) {
   const load = person.isStaff ? loadFor(person, tasks) : null;
   const r = person.isStaff ? 14 : 10;
   return (
-    <g className={`seat ${person.isStaff ? 'seat--staff' : 'seat--reporter'}`} transform={`translate(${at.x} ${at.y})`} data-person={person.id}>
+    <g className={`seat ${person.isStaff ? 'seat--staff' : 'seat--reporter'} ${selected ? 'is-selected' : ''} ${dim ? 'is-dim' : ''}`}
+      transform={`translate(${at.x} ${at.y})`} data-person={person.id}
+      role="button" tabIndex={0}
+      aria-label={`${person.name}, ${person.role}${load ? `, ${load.points} of ${load.capacity} points tonight` : ''}. Open their panel.`}
+      onClick={() => onSelect(person)}
+      onKeyDown={(e: KeyboardEvent<SVGGElement>) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(person); } }}>
       <title>{`${person.name} · ${person.role}${load ? ` · ${load.points}/${load.capacity} pts tonight` : ''}`}</title>
+      {selected && <circle r={r + 5} className="seat__halo" />}
+      <circle r={r + 6} className="seat__hit" />
       <circle r={r} className="seat__dot" style={{ stroke: `var(--desk-${person.deskId})` }} />
       <text y={person.isStaff ? 3.5 : 3} className={person.isStaff ? 'seat__initials' : 'seat__initials seat__initials--sm'}>{initials(person.name)}</text>
       {load && (
@@ -371,9 +399,9 @@ const Seat = memo(function Seat({ person, at, tasks, you }: { person: Person; at
   );
 });
 
-// Split a slug onto at most two lines that fit inside the bubble.
-function slugLines(slug: string, r: number) {
-  const max = Math.max(4, Math.floor((2 * r * 0.86) / 4.9));
+// Split a slug onto at most two lines that fit across the page.
+function slugLines(slug: string, width: number) {
+  const max = Math.max(4, Math.floor((width * 0.86) / 4.9));
   if (slug.length <= max) return [slug];
   const parts = slug.split('-');
   let best = [slug.slice(0, max - 1) + '…'];
@@ -386,26 +414,47 @@ function slugLines(slug: string, r: number) {
   return best;
 }
 
-const Bubble = memo(function Bubble({ p, selected, preview, dim, onHover, onPreview, onSelect }: {
+// A story on the floor is drawn as a newspaper page (as in the Figma prototype):
+// a masthead band in the desk's color, the slug, and the countdown. Page size
+// still means "due sooner". Hover, tap-to-preview and click work as before, and
+// the page can be dragged to a spot on the floor to hand the story off.
+const PAGE_W = 1.56; // page width / r
+const PAGE_H = 2;    // page height / r
+
+const Article = memo(function Article({ p, selected, preview, dim, onHover, onPreview, onSelect }: {
   p: Placed; selected: boolean; preview: boolean; dim: boolean;
   onHover: MapProps['onHover']; onPreview: MapProps['onPreview']; onSelect: MapProps['onSelect'];
 }) {
   const { story, r, x, y, hours, blockedTask } = p;
+  const { setNodeRef, listeners, isDragging } = useDraggable({ id: `map:${story.id}`, data: { storyId: story.id } });
+  // Mouse and touch start a drag; the keyboard opens the story (drag by keyboard from the budget card).
+  const { onKeyDown: _keyboardDrag, ...dragListeners } = listeners ?? {};
+  void _keyboardDrag;
   const pointerType = useRef<string>('mouse');
-  const lines = r >= 16 ? slugLines(story.slug, r) : [];
-  const showTime = r >= 22;
+  const w = r * PAGE_W;
+  const h = r * PAGE_H;
+  const left = -w / 2;
+  const top = -h / 2;
+  const band = Math.max(4, h * 0.15);
+  const lines = r >= 15 ? slugLines(story.slug, w) : [];
+  const showTime = r >= 21;
   const color = `var(--desk-${story.deskId})`;
   const u = urgencyOf(hours);
   const rectOf = (el: Element) => el.getBoundingClientRect();
   const lh = 8.5;
-  const textTop = showTime ? -(lines.length * lh) / 2 - 1 : -((lines.length - 1) * lh) / 2 + 2.5;
+  const block = lines.length * lh + (showTime ? lh + 1.5 : 0);
+  const firstBaseline = top + band + (h - band - block) / 2 + 6.5;
+  const ring = blockedTask ? 9 : 4.5;
 
   return (
     <g
-      className={`bubble ${selected ? 'is-selected' : ''} ${preview ? 'is-preview' : ''} ${dim ? 'is-dim' : ''} ${story.stage === 'ready' ? 'is-pinned' : ''}`}
+      ref={setNodeRef as unknown as (el: SVGGElement | null) => void}
+      {...dragListeners}
+      className={`article ${selected ? 'is-selected' : ''} ${preview ? 'is-preview' : ''} ${dim ? 'is-dim' : ''} ${story.stage === 'ready' ? 'is-pinned' : ''} ${isDragging ? 'is-lifted' : ''}`}
       style={{ transform: `translate(${x}px, ${y}px)` }}
       tabIndex={0}
       role="button"
+      aria-roledescription="draggable story"
       aria-label={`${story.slug}: ${story.headline}. Next deadline in ${formatCountdown(hours)}.${blockedTask ? ' Blocked.' : ''}`}
       data-story={story.id}
       onPointerDown={(e: PointerEvent<SVGGElement>) => { pointerType.current = e.pointerType; }}
@@ -423,22 +472,28 @@ const Bubble = memo(function Bubble({ p, selected, preview, dim, onHover, onPrev
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(story); }
       }}
     >
-      {blockedTask && <circle r={r + 4.5} className="bubble__blocked" />}
-      {(selected || preview) && <circle r={r + (blockedTask ? 9 : 4.5)} className="bubble__halo" />}
-      <circle r={r} className="bubble__base" />
-      <circle r={r} className="bubble__body" style={{ fill: color, stroke: color }} />
-      {story.stage === 'ready' && <circle cy={-r + 3} r={3.2} className="bubble__pin" />}
+      {blockedTask && <rect x={left - 4.5} y={top - 4.5} width={w + 9} height={h + 9} rx={5} className="article__blocked" />}
+      {(selected || preview) && <rect x={left - ring} y={top - ring} width={w + ring * 2} height={h + ring * 2} rx={6} className="article__halo" />}
+      <rect x={left + 2.5} y={top + 2.5} width={w} height={h} rx={2.5} className="article__sheet" />
+      <rect x={left} y={top} width={w} height={h} rx={2.5} className="article__page" style={{ stroke: color }} />
+      <rect x={left} y={top} width={w} height={h} rx={2.5} className="article__tint" style={{ fill: color }} />
+      <path d={`M${left} ${top + band} V${top + 2.5} Q${left} ${top} ${left + 2.5} ${top} H${left + w - 2.5} Q${left + w} ${top} ${left + w} ${top + 2.5} V${top + band} Z`}
+        className="article__band" style={{ fill: color }} />
+      {lines.length === 0 && [0.34, 0.56, 0.78].map((f, i) => (
+        <line key={i} x1={left + w * 0.18} x2={left + w * (i === 2 ? 0.58 : 0.82)} y1={top + h * f} y2={top + h * f} className="article__rule" />
+      ))}
       {lines.map((line, i) => (
-        <text key={i} y={textTop + i * lh} className="bubble__slug">{line}</text>
+        <text key={i} y={firstBaseline + i * lh} className="article__slug">{line}</text>
       ))}
       {showTime && (
-        <text y={textTop + lines.length * lh + 1.5} className="bubble__time" style={{ fill: `var(--urgency-${u})` }}>
+        <text y={firstBaseline + lines.length * lh + 1.5} className="article__time" style={{ fill: `var(--urgency-${u})` }}>
           {formatCountdown(hours)}
         </text>
       )}
+      {story.stage === 'ready' && <circle cy={top + 1} r={3.2} className="article__pin" />}
       {blockedTask && (
-        <g transform={`translate(${(r + 7) * 0.64} ${-(r + 7) * 0.77})`}>
-          <circle r={9} className="bubble__badge" />
+        <g transform={`translate(${w / 2 + 3} ${top - 3})`}>
+          <circle r={9} className="article__badge" />
           <TaskGlyph type={blockedTask.type} x={0} y={0} size={12} color="var(--blocked)" />
         </g>
       )}

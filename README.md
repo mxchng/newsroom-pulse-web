@@ -16,7 +16,7 @@ the database). "Reset demo" in the header puts it back to tonight's starting sta
 ## Connect Supabase
 
 1. Create a project at supabase.com.
-2. SQL Editor → paste and run `supabase/schema.sql`.
+2. SQL Editor → paste and run `supabase/schema.sql`. (Already set up? Run it again: it adds `set_task_status()` and the hand-off rules. It's safe to re-run.)
 3. `cp .env.example .env.local` and fill in:
    - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (Project Settings → API)
    - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (only used by the seed script, never shipped to the browser)
@@ -35,9 +35,10 @@ path to `index.html` so `/styles`, `/hello` and `/story/<id>` work on refresh.
 |---|---|---|---|
 | 1 | Hello world from the database | `/hello`, `src/pages/HelloPage.tsx` | Open the Vercel URL on a laptop and on an iPhone. Change the `hello` row in `app_meta` and refresh. |
 | 2 | Hello styles | `/styles`, `src/styles/tokens.css` | Every desk color, urgency level, blocked outline, load-bar state, S/M/L pip and line, typeface and task icon is on the page. Change a token and it changes everywhere. |
-| 3 | Newsroom Map + Dependency Web | `src/components/NewsroomMap.tsx`, `DependencyWeb.tsx` | The map is the newsroom floor (see below), drawn in SVG: 25 stories on 5 Print islands plus the copy desk and front-page board. Bubble size = time to next deadline (log scale, so 1h vs 6h is easy to see). Click a story to open its Dependency Web. |
-| 4 | Drag to hand off (dnd-kit) | `src/pages/EicView.tsx`, `StoryCard.tsx` | Drag a budget card to one of 4 spots on the floor: back to the reporter, the desk editor, the copy desk, or the front-page board. Mouse drag starts after 6px; touch drag after a 250ms hold, and moving 8px before that counts as a scroll. On phones a 4-target dock appears at the bottom. The drop calls `hand_off()`, which saves a row in `handoffs`. |
-| 5 | Hover + sidebar | `NewsroomMap.tsx` (tooltip), `Clipping.tsx` | Hover a bubble to see title, desk and deadline. Click it and the story pops out as a newspaper clipping in the sidebar. On an iPhone the first tap shows the title, the second opens it. |
+| 3 | Newsroom Map + Dependency Web | `src/components/NewsroomMap.tsx`, `DependencyWeb.tsx` | The map is the newsroom floor (see below), drawn in SVG: 25 stories on 5 Print islands plus the copy desk and front-page board. Each story is a newspaper page in its desk's color; page size = time to next deadline (log scale, so 1h vs 6h is easy to see). Click a page to open its Dependency Web; click a person to open their panel (load, tasks, stories, last 3 weeks). |
+| 4 | Drag to hand off (dnd-kit) + rules | `src/pages/EicView.tsx`, `StoryCard.tsx`, `NewsroomMap.tsx`, `src/lib/logic.ts` | Drag a budget card **or a page on the floor** to one of 4 spots: back to the reporter, the desk editor, the copy desk, or the front-page board. Rules (`canHandOff`): forward one stop at a time; desk edit needs sourcing done; copy desk needs sourcing + edits done and nothing blocked; ready needs every task done. Spots that break a rule turn red while you drag, and dropping there explains why. Tasks can't start or finish before the tasks they depend on (`canSetStatus`). The same rules run in `hand_off()` and `set_task_status()` in `schema.sql`. Mouse drag starts after 6px; touch drag after a 250ms hold. |
+| 5 | Hover + sidebar | `NewsroomMap.tsx` (tooltip), `Clipping.tsx`, `PersonClipping.tsx` | Hover a page to see title, desk and deadline. Click it and the story pops out as a newspaper clipping in the sidebar (Dependency Web, tasks with Start / Mark done / Unblock, hand-off). People pop out the same way. On an iPhone the first tap shows the title, the second opens it. |
+| 7 | Budget flags + filters | `StoryCard.tsx`, `EicView.tsx`, `ui.tsx` (`DeskFlag`, `StatusFlag`) | Each card has a desk flag in the desk's color and one status flag per task, using the same words and styles as the Dependency Web. Filter the budget by desk and by status at the top of the left sidebar. |
 | 6 | Seed data | `src/data/seed.ts`, `scripts/seed.ts` | 25 stories, 12 staff, 40 tasks (mixed S/M/L and statuses), 3 weeks of history. Taylor (photographer) starts over capacity; OFF-CAMPUS-HOUSING starts blocked. |
 
 ## The floor
