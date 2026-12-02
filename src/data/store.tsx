@@ -21,7 +21,16 @@ export class RuleError extends Error {}
 const StoreContext = createContext<StoreValue | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [snap, setSnap] = useState<Snapshot | null>(null);
+  const [snap, setSnapState] = useState<Snapshot | null>(null);
+  // The latest snapshot, for callbacks that run later: the Undo button in a toast
+  // keeps the handOff / setTaskStatus from the render it was made in, so they must
+  // not read a stale `snap`.
+  const snapRef = useRef<Snapshot | null>(null);
+  const setSnap = useCallback((next: Snapshot | null | ((cur: Snapshot | null) => Snapshot | null)) => {
+    const value = typeof next === 'function' ? next(snapRef.current) : next;
+    snapRef.current = value;
+    setSnapState(value);
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const sourceRef = useRef<DataSource | null>(null);
@@ -64,6 +73,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const handOff = useCallback(async (storyId: string, toStage: Stage) => {
     const src = sourceRef.current;
+    const snap = snapRef.current;
     if (!src || !snap) return null;
     const story = snap.stories.find((s) => s.id === storyId);
     if (!story || story.stage === toStage) return null;
@@ -91,10 +101,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSnap(before);
       throw e;
     }
-  }, [snap]);
+  }, [setSnap]);
 
   const setTaskStatus = useCallback(async (taskId: string, status: TaskStatus) => {
     const src = sourceRef.current;
+    const snap = snapRef.current;
     if (!src || !snap) return;
     const task = snap.tasks.find((t) => t.id === taskId);
     if (!task) return;
@@ -111,7 +122,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSnap(before);
       throw e;
     }
-  }, [snap]);
+  }, [setSnap]);
 
   const reset = useCallback(async () => {
     await sourceRef.current?.reset();

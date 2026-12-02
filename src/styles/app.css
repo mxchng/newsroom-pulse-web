@@ -248,7 +248,6 @@ code { font-family: var(--font-mono); font-size: 0.92em; background: var(--paper
 .clipping__byline { font-size: 12px; color: var(--ink-2); border-top: 1px solid var(--ink); border-bottom: 1px solid var(--rule); padding: 5px 0; }
 .clipping__deck { font: italic 400 16px/1.4 var(--font-serif); color: var(--ink-2); margin: 10px 0 12px; }
 .clipping__meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.clipping__clock { font: 400 var(--text-xs) var(--font-mono); color: var(--ink-3); }
 .clipping__blocked { display: flex; gap: 10px; align-items: flex-start; border: var(--blocked-width) dashed var(--blocked); background: var(--blocked-tint); color: var(--blocked); padding: 10px 12px; border-radius: var(--radius); margin-top: 12px; font-size: var(--text-sm); line-height: 1.4; }
 .clipping__blocked svg { flex: none; margin-top: 2px; }
 .clipping__section { font-weight: 600; font-size: var(--text-xs); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2); margin: 22px 0 8px; display: flex; align-items: center; gap: 8px; }
@@ -446,7 +445,8 @@ code { font-family: var(--font-mono); font-size: 0.92em; background: var(--paper
 .link { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 
 /* ---- Stories on the floor: newspaper pages ---------------------------------- */
-.article { cursor: grab; transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; outline: none; touch-action: manipulation; }
+.article-slot { transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.article { cursor: grab; transition: opacity 0.2s; outline: none; touch-action: manipulation; }
 .article__page { fill: var(--card); }
 .article__band { fill-opacity: 0.9; }
 .article__rule { stroke: var(--ink); stroke-width: 0.6; opacity: 0.5; }
@@ -461,6 +461,7 @@ code { font-family: var(--font-mono); font-size: 0.92em; background: var(--paper
 .article.is-lifted { opacity: 0.25; }
 .article__slug { font: 600 6.2px var(--font-mono); fill: var(--ink); pointer-events: none; }
 .article__time { font: 600 6.2px var(--font-mono); pointer-events: none; }
+.article__late { font: 700 6.2px var(--font-mono); letter-spacing: 0.08em; fill: var(--urgency-now); pointer-events: none; }
 .article__pin { fill: var(--ink); }
 .article__badge { fill: var(--card); stroke: var(--blocked); stroke-width: 1.5; }
 

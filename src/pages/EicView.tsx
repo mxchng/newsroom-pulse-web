@@ -8,7 +8,7 @@
 import {
   DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, pointerWithin, rectIntersection,
   useDroppable, useSensor, useSensors,
-  type CollisionDetection, type DragEndEvent, type DragStartEvent,
+  type CollisionDetection, type DragEndEvent, type DragStartEvent, type Modifier,
 } from '@dnd-kit/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Clipping } from '../components/Clipping';
@@ -28,6 +28,24 @@ const collision: CollisionDetection = (args) => {
   const list = hits.length ? hits : rectIntersection(args);
   const dock = list.filter((c) => String(c.id).startsWith('dock:'));
   return dock.length ? dock : list;
+};
+
+// Centre the drag card on the cursor. Drops are decided by where the pointer is,
+// but people aim with the card: when it hung off to one side (a 300px card picked
+// up from a 42px page), lining the card up with Desk edit left the pointer over
+// Reporting, and the drop said "already in Reporting" instead of handing off.
+// (Same idea as snapCenterToCursor in @dnd-kit/modifiers.) Keyboard drags have no
+// pointer, so they're left alone.
+const centreOnCursor: Modifier = ({ activatorEvent, draggingNodeRect, transform }) => {
+  if (!draggingNodeRect || !activatorEvent) return transform;
+  const e = activatorEvent as MouseEvent & TouchEvent;
+  const point = e.touches?.length ? e.touches[0] : e.changedTouches?.length ? e.changedTouches[0] : 'clientX' in e ? e : null;
+  if (!point) return transform;
+  return {
+    ...transform,
+    x: transform.x + point.clientX - draggingNodeRect.left - draggingNodeRect.width / 2,
+    y: transform.y + point.clientY - draggingNodeRect.top - draggingNodeRect.height / 2,
+  };
 };
 
 interface Toast { id: number; text: string; undo?: () => void; error?: boolean }
@@ -80,7 +98,11 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
       const to = snap?.people.find((p) => p.id === h.toPersonId);
       showToast({
         text: `${via}: ${story.slug} → ${STAGES.find((s) => s.id === toStage)?.label}${to ? ` (${to.name})` : ''}. Hand-off saved.`,
-        undo: () => { void handOff(story.id, from).then(() => showToast({ text: `Moved ${story.slug} back.` })); },
+        undo: () => {
+          handOff(story.id, from)
+            .then((back) => { if (back) showToast({ text: `Moved ${story.slug} back to ${STAGES.find((s) => s.id === from)?.label}.` }); })
+            .catch((e) => showToast({ text: `Couldn't undo: ${e instanceof Error ? e.message : e}`, error: true }));
+        },
       });
     } catch (e) {
       if (e instanceof RuleError) showToast({ text: `Can't move ${story.slug} yet. ${e.message}`, error: true });
@@ -94,7 +116,11 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
       await setTaskStatus(task.id, status);
       showToast({
         text: `${task.label}: ${STATUS_LABEL[from]} → ${STATUS_LABEL[status]}.`,
-        undo: () => { void setTaskStatus(task.id, from).catch((e) => showToast({ text: String(e instanceof Error ? e.message : e), error: true })); },
+        undo: () => {
+          setTaskStatus(task.id, from)
+            .then(() => showToast({ text: `${task.label}: back to ${STATUS_LABEL[from]}.` }))
+            .catch((e) => showToast({ text: `Couldn't undo: ${e instanceof Error ? e.message : e}`, error: true }));
+        },
       });
     } catch (e) {
       showToast({ text: e instanceof RuleError ? e.message : `Couldn't save: ${e instanceof Error ? e.message : e}`, error: true });
@@ -292,7 +318,7 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
 
       <HandoffDock visible={!!activeStory} currentStage={activeStory?.stage ?? null} check={dropCheck} />
 
-      <DragOverlay dropAnimation={null}>
+      <DragOverlay dropAnimation={null} modifiers={[centreOnCursor]}>
         {activeStory ? (
           <div className="card card--overlay">
             <StoryCardBody story={activeStory} desk={snap.desks.find((d) => d.id === activeStory.deskId)}

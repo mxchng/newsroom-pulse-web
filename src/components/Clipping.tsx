@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import type { Activity, Desk, Handoff, Person, Stage, Story, Task } from '../data/types';
 import { STAGES, TASK_LABEL } from '../data/types';
 import type { TaskStatus } from '../data/types';
-import { canHandOff, canSetStatus, hoursUntil, loadFor, nextStatus, timeAgo, waitingOn, weeklyPoints, formatClock } from '../lib/logic';
+import { canHandOff, canSetStatus, hoursUntil, loadFor, nextStatus, timeAgo, waitingOn, weeklyPoints } from '../lib/logic';
 import { DependencyWeb } from './DependencyWeb';
 import { CloseIcon, DeskFlag, LoadBar, Pips, StageFlag, StatusFlag, TaskIcon, UrgencyChip } from './ui';
 
@@ -59,9 +59,7 @@ export function Clipping({ story, desk, tasks, people, handoffs, activity, now, 
 
         <div className="clipping__meta">
           <StageFlag stage={story.stage} />
-          <UrgencyChip hours={hoursUntil(story.nextDeadline, now)} prefix={stage.due} />
-          <span className="clipping__clock">{formatClock(story.nextDeadline)}</span>
-        </div>
+          <UrgencyChip hours={hoursUntil(story.nextDeadline, now)} prefix={stage.due} />        </div>
 
         {blocked.map((t) => (
           <div key={t.id} className="clipping__blocked">

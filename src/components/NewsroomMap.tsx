@@ -452,7 +452,10 @@ export function PageArt({ slug, deskId, hours, pinned = false }: { slug: string;
   const timeY = top + h - 5;
   const bodyStart = last + 4.5;
   const bodyEnd = timeY - 7.5;
-  const bodyLines = Math.max(0, Math.min(3, Math.floor((bodyEnd - bodyStart) / 4.2) + 1));
+  // Overdue: "1h 36m overdue" doesn't fit across a page, so the page says LATE on
+  // its own line (in place of the last line of body text) and the time sits under it.
+  const late = hours < 0;
+  const bodyLines = Math.max(0, Math.min(late ? (lines.length >= 3 ? 0 : 1) : 3, Math.floor((bodyEnd - bodyStart) / 4.2) + 1));
   return (
     <>
       <rect x={left} y={top} width={w} height={h} rx={4} className="article__page" />
@@ -465,8 +468,9 @@ export function PageArt({ slug, deskId, hours, pinned = false }: { slug: string;
       {Array.from({ length: bodyLines }, (_, i) => (
         <line key={i} x1={x0} x2={x0 + (w - 9) * TEXT_LINE[i]} y1={bodyStart + i * 4.2} y2={bodyStart + i * 4.2} className="article__text" />
       ))}
+      {late && <text x={x0} y={timeY - 7.5} className="article__late">LATE</text>}
       <text x={x0} y={timeY} className="article__time" style={{ fill: `var(--urgency-${urgencyOf(hours)})` }}>
-        {formatCountdown(hours)}
+        {formatCountdown(late ? -hours : hours)}
       </text>
       <rect x={left} y={top} width={w} height={h} rx={4} className="article__tint" style={{ fill: color }} />
       <rect x={left} y={top} width={w} height={h} rx={4} className="article__outline" />
@@ -496,16 +500,19 @@ const Article = memo(function Article({ p, selected, preview, dim, onHover, onPr
   const rectOf = (el: Element) => el.getBoundingClientRect();
   const ring = blockedTask ? 9 : 4.5;
 
+  // The page is positioned by an outer group so the draggable group itself has no
+  // transform: dnd-kit measures the dragged node with its own transform removed,
+  // which put the drag card hundreds of pixels away from the cursor.
   return (
+    <g className="article-slot" style={{ transform: `translate(${x}px, ${y}px)` }}>
     <g
       ref={setNodeRef as unknown as (el: SVGGElement | null) => void}
       {...dragListeners}
       className={`article ${selected ? 'is-selected' : ''} ${preview ? 'is-preview' : ''} ${dim ? 'is-dim' : ''} ${story.stage === 'ready' ? 'is-pinned' : ''} ${isDragging ? 'is-lifted' : ''}`}
-      style={{ transform: `translate(${x}px, ${y}px)` }}
       tabIndex={0}
       role="button"
       aria-roledescription="draggable story"
-      aria-label={`${story.slug}: ${story.headline}. Next deadline in ${formatCountdown(hours)}.${blockedTask ? ' Blocked.' : ''}`}
+      aria-label={`${story.slug}: ${story.headline}. Next deadline ${hours < 0 ? formatCountdown(hours) : `in ${formatCountdown(hours)}`}.${blockedTask ? ' Blocked.' : ''}`}
       data-story={story.id}
       onPointerDown={(e: PointerEvent<SVGGElement>) => { pointerType.current = e.pointerType; }}
       onPointerEnter={(e: PointerEvent<SVGGElement>) => { if (e.pointerType === 'mouse') onHover(story, rectOf(e.currentTarget)); }}
@@ -531,6 +538,7 @@ const Article = memo(function Article({ p, selected, preview, dim, onHover, onPr
           <TaskGlyph type={blockedTask.type} x={0} y={0} size={12} color="var(--blocked)" />
         </g>
       )}
+    </g>
     </g>
   );
 });
