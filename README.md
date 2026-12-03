@@ -1,5 +1,7 @@
 # Newsroom Pulse (web)
 
+**Live:** https://newsroom-pulse-one.vercel.app (Vercel, deploys automatically on every push to `main`; data in the Supabase project `newsroom-pulse`).
+
 CIS 4120 implementation prototype: a live map of a student newsroom on production night.
 Editors see the whole floor, desk heads see the requests coming to their desk, and reporters
 and photographers get a short inbox on their phone (see "Demo logins").
@@ -22,7 +24,7 @@ the database). "Reset demo" in the header puts it back to tonight's starting sta
 3. `cp .env.example .env.local` and fill in:
    - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (Project Settings → API)
    - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (only used by the seed script, never shipped to the browser)
-4. `npm run seed` loads the data. Run it again any time to reset (e.g. before each user test).
+4. Load the data: paste `supabase/seed.sql` into the SQL Editor and run it (no secret key needed), or use `npm run seed`. To reset later, click "Reset demo" in the app or run `select reset_demo();`. After changing `src/data/seed.ts`, regenerate the SQL with `npx tsx scripts/seed-sql.ts`.
 5. `npm run dev`. The header badge should say **Live · Supabase**.
 
 ## Deploy to Vercel
