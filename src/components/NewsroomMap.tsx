@@ -120,7 +120,7 @@ function seatMap(people: Person[]): Map<string, Pt> {
 // stories than fit, the pages in a row overlap a little (like a pile of papers)
 // instead of shrinking, so every page stays the same size.
 
-interface Placed { story: Story; x: number; y: number; hours: number; blockedTask: Task | undefined }
+interface Placed { story: Story; x: number; y: number; hours: number; blockedTask: Task | undefined; nobodyTask: Task | undefined }
 
 function gridIn(zone: Rect, n: number): Pt[] {
   const cols = Math.max(1, Math.floor((zone.w + GAP_X) / (PAGE_W + GAP_X)));
@@ -165,6 +165,7 @@ function layout(stories: Story[], tasks: Task[], now: number): Placed[] {
         story, x: pts[i].x, y: pts[i].y,
         hours: hoursUntil(story.nextDeadline, now),
         blockedTask: tasks.find((t) => t.storyId === story.id && t.status === 'blocked'),
+        nobodyTask: tasks.find((t) => t.storyId === story.id && !t.assigneeId && t.status !== 'done'),
       });
     });
   });
@@ -183,7 +184,7 @@ function threads(placed: Placed[], tasks: Task[], people: Person[], seats: Map<s
   for (const p of placed) {
     const holder = ownerForStage(p.story, p.story.stage, people);
     for (const t of tasks) {
-      if (t.storyId !== p.story.id || t.status === 'done' || t.assigneeId === holder) continue;
+      if (t.storyId !== p.story.id || t.status === 'done' || !t.assigneeId || t.assigneeId === holder) continue;
       const to = seats.get(t.assigneeId);
       if (!to) continue;
       const from = { x: p.x, y: p.y };
@@ -241,7 +242,7 @@ export function NewsroomMap(props: MapProps) {
     return ids;
   }, [personId, stories, tasks, lens]);
   const isFocused = (th: Thread) => th.storyId === focusId || (!!personId && th.task.assigneeId === personId)
-    || (!personId && !!lens && lens.personIds.has(th.task.assigneeId));
+    || (!personId && !!lens && !!th.task.assigneeId && lens.personIds.has(th.task.assigneeId));
   const anyFocus = !!focusId || !!personId || !!lens;
   // Always show the focused story's (or person's) strings; otherwise it depends on the toggle.
   const shown = allThreads.filter((th) =>
@@ -493,7 +494,7 @@ const Article = memo(function Article({ p, selected, preview, dim, onHover, onPr
   p: Placed; selected: boolean; preview: boolean; dim: boolean;
   onHover: MapProps['onHover']; onPreview: MapProps['onPreview']; onSelect: MapProps['onSelect'];
 }) {
-  const { story, x, y, hours, blockedTask } = p;
+  const { story, x, y, hours, blockedTask, nobodyTask } = p;
   const { setNodeRef, listeners, isDragging } = useDraggable({ id: `map:${story.id}`, data: { storyId: story.id } });
   // Mouse and touch start a drag; the keyboard opens the story (drag by keyboard from the budget card).
   const { onKeyDown: _keyboardDrag, ...dragListeners } = listeners ?? {};
@@ -518,7 +519,7 @@ const Article = memo(function Article({ p, selected, preview, dim, onHover, onPr
       tabIndex={0}
       role="button"
       aria-roledescription="draggable story"
-      aria-label={`${story.slug}: ${story.headline}. Next deadline ${hours < 0 ? formatCountdown(hours) : `in ${formatCountdown(hours)}`}.${blockedTask ? ' Blocked.' : ''}`}
+      aria-label={`${story.slug}: ${story.headline}. Next deadline ${hours < 0 ? formatCountdown(hours) : `in ${formatCountdown(hours)}`}.${blockedTask ? ' Blocked.' : ''}${nobodyTask ? ' A task has nobody on it.' : ''}`}
       data-story={story.id}
       onPointerDown={(e: PointerEvent<SVGGElement>) => { pointerType.current = e.pointerType; }}
       onPointerEnter={(e: PointerEvent<SVGGElement>) => { if (e.pointerType === 'mouse') onHover(story, rectOf(e.currentTarget)); }}
@@ -542,6 +543,13 @@ const Article = memo(function Article({ p, selected, preview, dim, onHover, onPr
         <g transform={`translate(${w / 2 + 3} ${top - 3})`}>
           <circle r={9} className="article__badge" />
           <TaskGlyph type={blockedTask.type} x={0} y={0} size={12} color="var(--blocked)" />
+        </g>
+      )}
+      {!blockedTask && nobodyTask && (
+        <g transform={`translate(${w / 2 + 3} ${top - 3})`}>
+          <title>{`${nobodyTask.label}: nobody on it yet`}</title>
+          <circle r={9} className="article__badge article__badge--nobody" />
+          <TaskGlyph type={nobodyTask.type} x={0} y={0} size={12} color="var(--ink-2)" />
         </g>
       )}
     </g>

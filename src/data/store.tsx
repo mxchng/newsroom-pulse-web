@@ -9,7 +9,7 @@ import { STAGES } from './types';
 // Demo logins: who the app is "signed in" as on this device. Kept per browser, so a
 // laptop can be the photo editor while a phone is the photographer. Open the app
 // with ?as=taylor to pick one from a link.
-export const DEMO_VIEWERS = ['lena', 'ava', 'emmi', 'owen', 'taylor', 'jamie'];
+export const DEMO_VIEWERS = ['lena', 'ava', 'emmi', 'owen', 'priya', 'taylor', 'rosa', 'jamie'];
 const VIEWER_KEY = 'newsroom-pulse-viewer';
 function initialViewer() {
   try {
@@ -21,7 +21,7 @@ function initialViewer() {
   }
 }
 
-export interface NewTaskInput { storyId: string; type: TaskType; label: string; weight: Weight; assigneeId: string; dependsOn: string[] }
+export interface NewTaskInput { storyId: string; type: TaskType; label: string; weight: Weight; assigneeId: string | null; dependsOn: string[] }
 export interface SlackNotice { id: number; ok: boolean; text: string }
 
 interface StoreValue {
@@ -34,7 +34,7 @@ interface StoreValue {
   handOff(storyId: string, toStage: Stage): Promise<Handoff | null>;
   setTaskStatus(taskId: string, status: TaskStatus): Promise<void>;
   // Building the dependency web. Each returns what's needed to undo it.
-  assignTask(taskId: string, personId: string): Promise<Task>; // the task before
+  assignTask(taskId: string, personId: string | null): Promise<Task>; // the task before; null = unassign
   editTask(taskId: string, patch: Partial<Pick<Task, 'weight' | 'dependsOn' | 'label' | 'status' | 'blockedReason'>>): Promise<Task>;
   addTask(input: NewTaskInput): Promise<Task>;
   removeTask(taskId: string): Promise<Task[]>; // the removed task, then the tasks that waited on it
@@ -186,7 +186,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     const prev = snap.tasks.find((t) => t.id === next.id);
     const story = snap.stories.find((s) => s.id === next.storyId);
-    const assigned: Activity[] = !prev || prev.assigneeId !== next.assigneeId ? [{
+    const assigned: Activity[] = next.assigneeId && (!prev || prev.assigneeId !== next.assigneeId) ? [{
       id: `pending-${Date.now()}`, at: new Date().toISOString(), personId: next.assigneeId, kind: 'assigned',
       storySlug: story?.slug ?? next.storyId, taskType: next.type, weight: next.weight, note: next.label,
     }] : [];
@@ -210,11 +210,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return task;
   };
 
-  // A new assignee has to accept it, so it goes back to "to do".
-  const assignTask = useCallback(async (taskId: string, personId: string) => {
+  // A new assignee has to accept it, so it goes back to "to do". personId = null
+  // unassigns it: nobody has it, and it shows under "Needs someone" for its desk.
+  const assignTask = useCallback(async (taskId: string, personId: string | null) => {
     const task = findTask(taskId);
-    const person = snapRef.current?.people.find((p) => p.id === personId);
-    if (!person) throw new RuleError('That person isn’t on tonight’s staff.');
+    const person = personId ? snapRef.current?.people.find((p) => p.id === personId) ?? null : null;
+    if (personId && !person) throw new RuleError('That person isn’t on tonight’s staff.');
     const check = canAssign(task, person);
     if (!check.ok) throw new RuleError(check.reason);
     await putTask({ ...task, assigneeId: personId, status: 'todo', blockedReason: null });

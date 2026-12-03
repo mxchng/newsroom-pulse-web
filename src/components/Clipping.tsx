@@ -3,6 +3,7 @@
 // Dependency Web, tasks, and hand-off history. Editors build the web here:
 // assign people, change weights, set what waits on what, add and remove tasks.
 
+import { useDraggable } from '@dnd-kit/core';
 import { useEffect, useState } from 'react';
 import type { NewTaskInput } from '../data/store';
 import type { Activity, Desk, Handoff, Person, Stage, Story, Task, Weight } from '../data/types';
@@ -11,7 +12,7 @@ import type { TaskStatus } from '../data/types';
 import { blocksOf, canHandOff, canSetStatus, hoursUntil, loadFor, nextStatus, timeAgo, waitingOn, weeklyPoints } from '../lib/logic';
 import { DependencyWeb } from './DependencyWeb';
 import { AddTaskForm, AssignPicker, LinkEditor, WeightButton } from './TaskTools';
-import { CloseIcon, DeskFlag, LoadBar, Pips, StageFlag, StatusFlag, TaskIcon, UrgencyChip, WeekBars } from './ui';
+import { CloseIcon, DeskFlag, LoadBar, NobodyFlag, Pips, StageFlag, StatusFlag, TaskIcon, UrgencyChip, WeekBars } from './ui';
 
 interface Props {
   story: Story;
@@ -27,7 +28,7 @@ interface Props {
   // Building the web (editors only). Each resolves true when it saved.
   canEdit: boolean;
   viewerId: string;
-  onAssign: (task: Task, personId: string) => Promise<boolean>;
+  onAssign: (task: Task, personId: string | null) => Promise<boolean>; // null = unassign
   onEditTask: (task: Task, patch: { weight?: Weight; dependsOn?: string[] }, summary: string) => Promise<boolean>;
   onAddTask: (input: NewTaskInput) => Promise<boolean>;
   onRemoveTask: (task: Task) => Promise<boolean>;
@@ -46,8 +47,10 @@ export function Clipping({
   const toggle = (taskId: string, kind: Tool['tool']) =>
     setTool((cur) => (cur?.taskId === taskId && cur.tool === kind ? null : { taskId, tool: kind }));
 
+  // Escape closes the panel, unless it just cancelled a keyboard drag (the drag
+  // library handles that Escape first and marks it with preventDefault).
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
@@ -79,7 +82,9 @@ export function Clipping({
 
         <div className="clipping__meta">
           <StageFlag stage={story.stage} />
-          <UrgencyChip hours={hoursUntil(story.nextDeadline, now)} prefix={stage.due} />        </div>
+          <UrgencyChip hours={hoursUntil(story.nextDeadline, now)} prefix={stage.due} />
+          <DragHandle storyId={story.id} slug={story.slug} />
+        </div>
 
         {blocked.map((t) => (
           <div key={t.id} className="clipping__blocked">
@@ -126,17 +131,17 @@ export function Clipping({
                 <div className="ctask__line">
                   <TaskIcon type={t.type} size={16} />
                   <div className="ctask__label">{t.label}</div>
-                  <StatusFlag status={t.status} />
+                  {t.assigneeId ? <StatusFlag status={t.status} /> : <NobodyFlag />}
                 </div>
                 <div className="ctask__line ctask__line--meta">
                   <span className="ctask__who">
                     {TASK_LABEL[t.type]} ·{' '}
                     {canEdit && t.status !== 'done' ? (
-                      <button type="button" className="link ctask__assignee" aria-expanded={open === 'assign'}
-                        title="Reassign" onClick={() => toggle(t.id, 'assign')}>
-                        {name(t.assigneeId)}
+                      <button type="button" className={`link ctask__assignee ${t.assigneeId ? '' : 'is-nobody'}`} aria-expanded={open === 'assign'}
+                        title={t.assigneeId ? 'Reassign or unassign' : 'Assign someone'} onClick={() => toggle(t.id, 'assign')}>
+                        {t.assigneeId ? name(t.assigneeId) : 'Nobody yet · assign'}
                       </button>
-                    ) : name(t.assigneeId)}
+                    ) : t.assigneeId ? name(t.assigneeId) : <span className="ctask__nobody">Nobody yet</span>}
                     {before.length > 0 && <span className="ctask__after"> · after {before.map((b) => b.label).join(', ')}</span>}
                     {blocks.length > 0 && <span className="ctask__blocks"> · blocks {blocks.length}</span>}
                   </span>
@@ -201,7 +206,7 @@ export function Clipping({
             );
           })}
         </div>
-        <p className="clipping__hint">Stories move forward one stop at a time, and only once that stop's tasks are done. Sending a story back is always allowed. You can also drag the story on the floor or its card in the budget.</p>
+        <p className="clipping__hint">Stories move forward one stop at a time, and only once that stop's tasks are done. Sending a story back is always allowed. You can also drag this clipping (“Drag to hand off” at the top), the story's page on the floor, or its card in the budget onto a stop.</p>
 
         {history.length > 0 && (
           <>
@@ -256,5 +261,22 @@ function PersonPanel({ person, tasks, activity, now, onClose }: {
         </div>
       )}
     </div>
+  );
+}
+
+// Drag the popped-off story itself onto a stop on the floor to hand it off. It uses
+// the same drag-and-drop as the floor pages and budget cards (the drop is handled in
+// EicView), so the same rules, Undo and hand-off record apply.
+function DragHandle({ storyId, slug }: { storyId: string; slug: string }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `clip:${storyId}`, data: { storyId } });
+  return (
+    <button ref={setNodeRef} type="button" className={`clipping__drag ${isDragging ? 'is-dragging' : ''}`}
+      title="Drag onto a stop on the floor to hand it off" {...attributes} {...listeners}
+      aria-label={`Drag ${slug} onto a stop on the floor to hand it off`}>
+      <svg width="10" height="14" viewBox="0 0 10 14" aria-hidden="true">
+        {[2.5, 7, 11.5].flatMap((y) => [2.5, 7.5].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r={1.3} />))}
+      </svg>
+      Drag to hand off
+    </button>
   );
 }

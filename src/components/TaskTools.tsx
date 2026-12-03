@@ -11,7 +11,7 @@
 import { useMemo, useState } from 'react';
 import type { NewTaskInput } from '../data/store';
 import type { Activity, Person, Story, Task, TaskType, Weight } from '../data/types';
-import { TASK_LABEL } from '../data/types';
+import { STATUS_LABEL, TASK_LABEL } from '../data/types';
 import {
   canLink, DEFAULT_LABEL, DEFAULT_WEIGHT, initials, loadFor, loadWith, POINTS, suggestAssignees, weeklyPoints, type Check,
 } from '../lib/logic';
@@ -58,9 +58,10 @@ function PreviewBar({ person, tasks, weight, show }: { person: Person; tasks: Ta
 
 export function AssignPicker({ task, story, people, tasks, activity, now, onAssign, onCancel }: {
   task: Task; story: Story; people: Person[]; tasks: Task[]; activity: Activity[]; now: number;
-  onAssign: (personId: string) => void; onCancel: () => void;
+  onAssign: (personId: string | null) => void; onCancel: () => void; // null = unassign
 }) {
   const { suggested, others } = useMemo(() => suggestAssignees(task.type, story, people, tasks), [task.type, story, people, tasks]);
+  const holder = people.find((p) => p.id === task.assigneeId) ?? null;
   const [showAll, setShowAll] = useState(false);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [pickId, setPickId] = useState<string | null>(null);
@@ -93,6 +94,9 @@ export function AssignPicker({ task, story, people, tasks, activity, now, onAssi
         Assign <strong>{task.label}</strong>
         <span className="assign__weight"><Pips weight={task.weight} /> {pts(task.weight)}</span>
       </div>
+      <div className={`assign__now ${holder ? '' : 'is-nobody'}`}>
+        {holder ? <>Now: <strong>{holder.name}</strong> ({STATUS_LABEL[task.status].toLowerCase()})</> : 'Nobody has this task yet.'}
+      </div>
       <div className="assign__group">Suggested · least busy first</div>
       <ul className="assign__list">{suggested.map(row)}</ul>
       {showAll ? (
@@ -109,6 +113,13 @@ export function AssignPicker({ task, story, people, tasks, activity, now, onAssi
           {picked ? `Assign to ${picked.name.split(' ')[0]}` : 'Pick someone'}
         </button>
         <button type="button" className="btn btn--ghost btn--small" onClick={onCancel}>Cancel</button>
+        {holder && (
+          <button type="button" className="btn btn--ghost btn--small assign__unassign"
+            title={`Take ${task.label} off ${holder.name}. It shows under “Needs someone” for its desk.`}
+            onClick={() => onAssign(null)}>
+            Unassign
+          </button>
+        )}
       </div>
     </div>
   );
@@ -170,6 +181,8 @@ export function LinkEditor({ task, storyTasks, tasks, onChange }: {
 
 // ---- Add a task -----------------------------------------------------------------------
 
+const NOBODY = '__nobody__';
+
 export function AddTaskForm({ story, storyTasks, people, tasks, onAdd, onCancel }: {
   story: Story; storyTasks: Task[]; people: Person[]; tasks: Task[];
   onAdd: (input: NewTaskInput) => void; onCancel: () => void;
@@ -181,7 +194,8 @@ export function AddTaskForm({ story, storyTasks, people, tasks, onAdd, onCancel 
   const [assigneeId, setAssigneeId] = useState('');
   const [dependsOn, setDependsOn] = useState<string[]>([]);
   const { suggested, others } = useMemo(() => suggestAssignees(type, story, people, tasks), [type, story, people, tasks]);
-  const who = assigneeId || suggested[0]?.id || others[0]?.id || '';
+  // '' = the default (least busy suggested person); NOBODY = leave it unassigned.
+  const who: string | null = assigneeId === NOBODY ? null : assigneeId || suggested[0]?.id || others[0]?.id || null;
 
   const pickType = (t: TaskType) => {
     setType(t);
@@ -196,7 +210,7 @@ export function AddTaskForm({ story, storyTasks, people, tasks, onAdd, onCancel 
 
   return (
     <form className="addtask" aria-label="Add a task"
-      onSubmit={(e) => { e.preventDefault(); if (who && label.trim()) onAdd({ storyId: story.id, type, label, weight, assigneeId: who, dependsOn }); }}>
+      onSubmit={(e) => { e.preventDefault(); if (label.trim()) onAdd({ storyId: story.id, type, label, weight, assigneeId: who, dependsOn }); }}>
       <div className="addtask__row">
         <span className="addtask__label">Type</span>
         <div className="seg" role="radiogroup" aria-label="Task type">
@@ -224,9 +238,10 @@ export function AddTaskForm({ story, storyTasks, people, tasks, onAdd, onCancel 
       </div>
       <label className="addtask__row">
         <span className="addtask__label">Who</span>
-        <select className="addtask__input" value={who} onChange={(e) => setAssigneeId(e.target.value)}>
+        <select className="addtask__input" value={who ?? NOBODY} onChange={(e) => setAssigneeId(e.target.value)}>
           {suggested.length > 0 && <optgroup label="Suggested · least busy first">{suggested.map(option)}</optgroup>}
           {others.length > 0 && <optgroup label="Everyone else">{others.map(option)}</optgroup>}
+          <option value={NOBODY}>Nobody yet (leave it unassigned)</option>
         </select>
       </label>
       {storyTasks.length > 0 && (
@@ -246,7 +261,7 @@ export function AddTaskForm({ story, storyTasks, people, tasks, onAdd, onCancel 
         </div>
       )}
       <div className="assign__actions">
-        <button type="submit" className="btn btn--small btn--ink" disabled={!who || !label.trim()}>Add task</button>
+        <button type="submit" className="btn btn--small btn--ink" disabled={!label.trim()}>Add task</button>
         <button type="button" className="btn btn--ghost btn--small" onClick={onCancel}>Cancel</button>
       </div>
     </form>

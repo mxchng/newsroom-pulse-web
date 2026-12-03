@@ -625,3 +625,25 @@ code { font-family: var(--font-mono); font-size: 0.92em; background: var(--paper
   .viewer__select { max-width: 190px; }
   .masthead__who .badge { display: none; }
 }
+
+/* ---- Unassigned: nobody has the task yet. A dashed ink outline on a yellow tint
+   reads as "empty seat, pick me up": it needs someone, but it isn't red, because
+   red stays for blocked, over capacity and almost due. */
+.flag--status.is-nobody { border: 1.5px dashed var(--ink-2); background: var(--highlight-tint); color: var(--ink); }
+.ctask__assignee.is-nobody, .ctask__nobody { font-weight: 600; color: var(--ink); background: var(--highlight-tint); border-radius: 4px; padding: 0 4px; }
+.card__task.is-nobody { outline: 1.5px dashed var(--ink-2); outline-offset: 1px; border-radius: 4px; background: var(--highlight-tint); }
+.web__task.is-unassigned .web__task-box { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 5 4; fill: var(--highlight-tint); }
+.web__task.is-unassigned .web__task-status { fill: var(--ink); font-weight: 600; }
+.article__badge--nobody { fill: var(--highlight-tint); stroke: var(--ink-2); stroke-dasharray: 3 2.5; }
+.legend__nobody { fill: var(--highlight-tint); stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 3 2.5; }
+.txt-nobody { color: var(--ink); background: var(--highlight-tint); border-radius: 4px; padding: 0 4px; font-weight: 600; }
+.req.is-nobody { border: 1.5px dashed var(--ink-2); background: color-mix(in srgb, var(--highlight-tint) 45%, var(--card)); }
+.assign__now { font-size: 12px; color: var(--ink-2); margin: -2px 0 6px; }
+.assign__now.is-nobody { color: var(--ink); font-weight: 600; }
+.assign__unassign { margin-left: auto; }
+
+/* Drag handle on a popped-off story: drag the clipping onto a stop on the floor. */
+.clipping__drag { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font: 500 12px/1 var(--font-sans); color: var(--ink-2); background: var(--card); border: 1px dashed var(--ink-3); border-radius: 6px; padding: 5px 9px; cursor: grab; touch-action: manipulation; }
+.clipping__drag:hover, .clipping__drag:focus-visible { color: var(--ink); border-color: var(--ink); }
+.clipping__drag svg circle { fill: currentColor; }
+.clipping__drag.is-dragging { opacity: 0.5; cursor: grabbing; }

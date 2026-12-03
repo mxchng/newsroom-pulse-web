@@ -40,7 +40,7 @@ create table if not exists tasks (
   label           text not null,
   weight          text not null check (weight in ('S', 'M', 'L')),
   status          text not null check (status in ('todo', 'active', 'blocked', 'done')),
-  assignee_id     text references people(id),
+  assignee_id     text references people(id), -- null = unassigned: nobody has it yet
   due_at          timestamptz,
   depends_on      text[] not null default '{}',
   blocked_reason  text
@@ -67,6 +67,9 @@ create table if not exists activity (
   note        text
 );
 create index if not exists activity_at_idx on activity (at);
+
+-- Tasks can be unassigned (nobody has them yet). Safe to run on an existing database.
+alter table tasks alter column assignee_id drop not null;
 
 create table if not exists app_meta (
   key    text primary key,
@@ -171,6 +174,10 @@ begin
     raise exception 'Task not found: %', p_task_id;
   end if;
 
+  if p_status in ('active', 'done') and t.assignee_id is null then
+    raise exception 'Nobody has % yet. Assign someone first.', t.label;
+  end if;
+
   if p_status in ('active', 'done') and exists (
     select 1 from tasks d where d.id = any(t.depends_on) and d.status <> 'done'
   ) then
@@ -183,7 +190,7 @@ begin
    where id = p_task_id
   returning * into t;
 
-  if p_status = 'done' then
+  if p_status = 'done' and t.assignee_id is not null then
     select s.slug into slug from stories s where s.id = t.story_id;
     insert into activity (at, person_id, kind, story_slug, task_type, weight, note)
     values (now(), t.assignee_id, 'completed', slug, t.type, t.weight, 'marked done by ' || p_by);
@@ -240,6 +247,11 @@ begin
 
   select * into prev from tasks where id = p_task->>'id' for update;
   new_deps := array(select unnest(deps) except select unnest(coalesce(prev.depends_on, '{}')));
+  -- A task with nobody on it (assignee_id null) can't be started or finished.
+  if (p_task->>'status') in ('active', 'done') and nullif(p_task->>'assignee_id', '') is null then
+    raise exception 'Nobody has % yet. Assign someone first.', p_task->>'label';
+  end if;
+
   if (p_task->>'status') in ('active', 'done') and exists (
     select 1 from tasks d where d.id = any(new_deps) and d.status <> 'done'
   ) then
@@ -248,7 +260,7 @@ begin
 
   insert into tasks (id, story_id, type, label, weight, status, assignee_id, due_at, depends_on, blocked_reason)
   values (p_task->>'id', p_task->>'story_id', p_task->>'type', p_task->>'label', p_task->>'weight',
-          p_task->>'status', p_task->>'assignee_id', (p_task->>'due_at')::timestamptz, deps,
+          p_task->>'status', nullif(p_task->>'assignee_id', ''), (p_task->>'due_at')::timestamptz, deps,
           nullif(p_task->>'blocked_reason', ''))
   on conflict (id) do update
      set type = excluded.type, label = excluded.label, weight = excluded.weight, status = excluded.status,
@@ -256,7 +268,7 @@ begin
          blocked_reason = excluded.blocked_reason
   returning * into t;
 
-  if prev.id is null or prev.assignee_id is distinct from t.assignee_id then
+  if t.assignee_id is not null and (prev.id is null or prev.assignee_id is distinct from t.assignee_id) then
     select s.slug into slug from stories s where s.id = t.story_id;
     insert into activity (at, person_id, kind, story_slug, task_type, weight, note)
     values (now(), t.assignee_id, 'assigned', slug, t.type, t.weight, t.label || ' · assigned by ' || p_by);

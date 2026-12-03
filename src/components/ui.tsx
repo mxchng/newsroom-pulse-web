@@ -171,6 +171,16 @@ export function StatusFlag({ status, type, label }: { status: TaskStatus; type?:
   );
 }
 
+// A task nobody has yet: shown instead of its status until someone is assigned.
+export function NobodyFlag({ type }: { type?: TaskType }) {
+  return (
+    <span className="flag flag--status is-nobody" title="Unassigned: nobody has this task yet">
+      {type && <TaskIcon type={type} size={11} />}
+      <span className="flag__status">Unassigned</span>
+    </span>
+  );
+}
+
 export function DeskTag({ deskId, name }: { deskId: string; name: string }) {
   return (
     <span className="desk-tag" style={{ color: `var(--desk-${deskId})` }}>

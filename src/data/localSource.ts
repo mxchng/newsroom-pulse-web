@@ -8,7 +8,7 @@ import { generateSeed } from './seed';
 import type { DataSource, HandoffInput } from './source';
 import type { Handoff, Snapshot, Task, TaskStatus } from './types';
 
-const KEY = 'newsroom-pulse-demo-v3';
+const KEY = 'newsroom-pulse-demo-v4';
 const MAX_AGE_MS = 8 * 3600_000; // re-seed so deadlines always look like "tonight"
 
 interface Stored { baseMs: number; snap: Snapshot }
@@ -80,12 +80,15 @@ export function createLocalSource(): DataSource {
       if (!task) throw new Error(`Task ${taskId} not found`);
       // Same rule as set_task_status() in schema.sql.
       const before = task.dependsOn.map((id) => s.snap.tasks.find((t) => t.id === id)).filter((t) => t && t.status !== 'done');
+      if ((status === 'active' || status === 'done') && !task.assigneeId) {
+        throw new Error(`Nobody has ${task.label} yet. Assign someone first.`);
+      }
       if ((status === 'active' || status === 'done') && before.length) {
         throw new Error(`${task.label} is waiting on ${before.map((t) => t!.label).join(', ')}`);
       }
       task.status = status;
       if (status !== 'blocked') task.blockedReason = null;
-      if (status === 'done') {
+      if (status === 'done' && task.assigneeId) {
         const story = s.snap.stories.find((x) => x.id === task.storyId);
         s.snap.activity.push({
           id: `a-${newId()}`, at: new Date().toISOString(), personId: task.assigneeId, kind: 'completed',
@@ -104,7 +107,7 @@ export function createLocalSource(): DataSource {
       const prev = i >= 0 ? s.snap.tasks[i] : null;
       if (i >= 0) s.snap.tasks[i] = { ...task };
       else s.snap.tasks.push({ ...task });
-      if (!prev || prev.assigneeId !== task.assigneeId) {
+      if (task.assigneeId && (!prev || prev.assigneeId !== task.assigneeId)) {
         const story = s.snap.stories.find((x) => x.id === task.storyId);
         s.snap.activity.push({
           id: `a-${newId()}`, at: new Date().toISOString(), personId: task.assigneeId, kind: 'assigned',

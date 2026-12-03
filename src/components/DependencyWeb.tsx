@@ -158,7 +158,7 @@ export function DependencyWeb({ story, storyTasks: unordered, allTasks, people, 
   // ---- People: assignees sit behind their task; writer and editor fill the gaps.
   const placedPeople: { person: Person; angle: number; taskIds: string[]; role: string }[] = [];
   const byPerson = new Map<string, string[]>();
-  storyTasks.forEach((t) => byPerson.set(t.assigneeId, [...(byPerson.get(t.assigneeId) ?? []), t.id]));
+  storyTasks.forEach((t) => { if (t.assigneeId) byPerson.set(t.assigneeId, [...(byPerson.get(t.assigneeId) ?? []), t.id]); });
   byPerson.forEach((taskIds, pid) => {
     const person = people.find((p) => p.id === pid);
     if (person) placedPeople.push({ person, angle: circularMean(taskIds.map((id) => taskAngle.get(id)!)), taskIds, role: person.role });
@@ -308,14 +308,14 @@ export function DependencyWeb({ story, storyTasks: unordered, allTasks, people, 
         const tagW = 10 + tag.length * 4.9;
         return (
           <g key={t.id} transform={`translate(${b.x - b.hw} ${b.y - b.hh})`}
-            className={`web__task is-${t.status} ${t.id === focusTaskId ? 'is-focus' : ''} ${focusTaskId && t.id !== focusTaskId ? 'is-quiet' : ''}`}>
-            <title>{`${t.label} · weight ${t.weight} · ${t.status}${t.blockedReason ? ` · ${t.blockedReason}` : ''}`}</title>
+            className={`web__task is-${t.status} ${t.assigneeId ? '' : 'is-unassigned'} ${t.id === focusTaskId ? 'is-focus' : ''} ${focusTaskId && t.id !== focusTaskId ? 'is-quiet' : ''}`}>
+            <title>{`${t.label} · weight ${t.weight} · ${t.assigneeId ? t.status : 'unassigned'}${t.blockedReason ? ` · ${t.blockedReason}` : ''}`}</title>
             <rect width={TW} height={th} rx={7} className="web__task-box" />
             <TaskGlyph type={t.type} x={16} y={th / 2} size={16} color={t.status === 'blocked' ? 'var(--blocked)' : 'var(--ink)'} />
             {lines.map((line, i) => (
               <text key={i} x={LABEL_X} y={17 + i * LINE_H} className="web__task-label">{line}</text>
             ))}
-            <text x={LABEL_X} y={statusY} className="web__task-status">{STATUS_LABEL[t.status].toUpperCase()}</text>
+            <text x={LABEL_X} y={statusY} className="web__task-status">{t.assigneeId ? STATUS_LABEL[t.status].toUpperCase() : 'UNASSIGNED'}</text>
             {[0, 1, 2].map((i) => (
               <circle key={i} cx={TW - 26 + i * 8} cy={statusY - 3} r={2.6}
                 className={i < ({ S: 1, M: 2, L: 3 } as const)[t.weight] ? 'web__pip is-on' : 'web__pip'} />

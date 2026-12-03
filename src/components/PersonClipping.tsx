@@ -22,8 +22,10 @@ interface Props {
 }
 
 export function PersonClipping({ person, desk, stories, tasks, activity, now, onClose, onOpenStory }: Props) {
+  // Escape closes the panel, unless it just cancelled a keyboard drag (the drag
+  // library handles that Escape first and marks it with preventDefault).
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);

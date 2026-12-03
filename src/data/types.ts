@@ -69,7 +69,7 @@ export interface Task {
   label: string;
   weight: Weight;
   status: TaskStatus;
-  assigneeId: string;
+  assigneeId: string | null; // null = unassigned: nobody has it yet
   dueAt: string; // ISO
   dependsOn: string[];
   blockedReason: string | null;

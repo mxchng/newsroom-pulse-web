@@ -54,7 +54,7 @@ const DESK_EDITOR: Record<string, string> = {
 };
 
 // [type, label, weight, status, assignee, dependsOn (indexes in this story), blockedReason]
-type T = [TaskType, string, Weight, TaskStatus, string, number[]?, string?];
+type T = [TaskType, string, Weight, TaskStatus, string | null, number[]?, string?]; // assignee null = unassigned
 // [desk, slug, headline, deck, writer, stage, hours until next deadline, tasks]
 // Stage = where the story is on the floor right now.
 type S = [string, string, string, string, string, Stage, number, T[]];
@@ -82,6 +82,7 @@ const STORIES: S[] = [
     'Organizers say they have signatures from more than 60 percent of eligible workers.',
     'ana', 'reporting', 30, [
       ['source', 'Organizer + provost interviews', 'M', 'active', 'ana'],
+      ['factcheck', 'Verify signature count', 'S', 'todo', null, [0]], // nobody on it yet
     ]],
   ['campus', 'SHUTTLE-ROUTE', 'New shuttle route skips the west campus dorms',
     'The transportation office says ridership data drove the change.',
@@ -110,6 +111,7 @@ const STORIES: S[] = [
     'jordan', 'desk', 3, [
       ['edit', 'First read', 'M', 'active', 'owen'],
       ['factcheck', 'Check route changes', 'S', 'todo', 'priya', [0]],
+      ['photo', 'Riders at 30th Street Station', 'M', 'todo', null], // nobody on it yet
     ]],
   ['city', 'NOISE-ORDINANCE', 'Council delays vote on noise rules near campus',
     'The bill would move quiet hours to 10 p.m. on weeknights.',
@@ -262,9 +264,11 @@ export function generateSeed(baseMs: number = Date.now()): Snapshot {
         blockedReason: blockedReason ?? null,
       });
       const assignedAt = baseMs - (2 + ((si * 7 + ti * 3) % 20)) * HOUR;
-      act({ at: iso(assignedAt), personId: assigneeId, kind: 'assigned', storySlug: slug, taskType: type, weight, note: label });
-      if (status === 'done') {
-        act({ at: iso(Math.min(baseMs - HOUR / 2, assignedAt + 3 * HOUR)), personId: assigneeId, kind: 'completed', storySlug: slug, taskType: type, weight, note: label });
+      if (assigneeId) {
+        act({ at: iso(assignedAt), personId: assigneeId, kind: 'assigned', storySlug: slug, taskType: type, weight, note: label });
+        if (status === 'done') {
+          act({ at: iso(Math.min(baseMs - HOUR / 2, assignedAt + 3 * HOUR)), personId: assigneeId, kind: 'completed', storySlug: slug, taskType: type, weight, note: label });
+        }
       }
     });
 

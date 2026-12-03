@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react';
 import { PAGE_H, PAGE_W, PageArt } from '../components/NewsroomMap';
-import { DeskFlag, LoadBar, Pips, StageFlag, StatusFlag, TaskIcon, UrgencyChip } from '../components/ui';
+import { DeskFlag, LoadBar, NobodyFlag, Pips, StageFlag, StatusFlag, TaskIcon, UrgencyChip } from '../components/ui';
 import type { TaskType, Weight } from '../data/types';
 import { STAGES, STATUS_LABEL, TASK_LABEL, TASK_STATUSES } from '../data/types';
 import { URGENCY_LABEL, type Urgency } from '../lib/logic';
@@ -75,6 +75,7 @@ export function StylesPage() {
           <div className="sg__line">{STAGES.map((st) => <StageFlag key={st.id} stage={st.id} />)}<span className="sg__label">Status (stage)</span></div>
           <div className="sg__line">
             {TASK_STATUSES.map((st) => <StatusFlag key={st} status={st} type="photo" />)}
+            <NobodyFlag type="photo" />
             <span className="sg__label">Task: {TASK_STATUSES.map((st) => STATUS_LABEL[st]).join(' · ')}</span>
           </div>
         </div>

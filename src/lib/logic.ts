@@ -109,7 +109,7 @@ const STAGE_NAME: Record<Stage, string> = { reporting: 'Reporting', desk: 'Desk 
 
 export type Check = { ok: true } | { ok: false; reason: string; short: string };
 
-const personName = (people: Person[], id: string) => people.find((p) => p.id === id)?.name ?? id;
+const personName = (people: Person[], id: string | null) => (id ? people.find((p) => p.id === id)?.name ?? id : 'nobody yet');
 
 export function canHandOff(story: Story, toStage: Stage, tasks: Task[], people: Person[]): Check {
   const from = STAGE_ORDER.indexOf(story.stage);
@@ -142,6 +142,9 @@ export function waitingOn(task: Task, tasks: Task[]) {
 
 export function canSetStatus(task: Task, to: TaskStatus, tasks: Task[]): Check {
   if (task.status === to) return { ok: false, reason: `Already ${STATUS_LABEL[to].toLowerCase()}.`, short: 'No change' };
+  if ((to === 'active' || to === 'done') && !task.assigneeId) {
+    return { ok: false, reason: `Nobody has ${task.label} yet. Assign someone first.`, short: 'Unassigned' };
+  }
   if (to === 'active' || to === 'done') {
     const before = waitingOn(task, tasks);
     if (before.length) {
@@ -205,6 +208,7 @@ export function canLink(task: Task, dep: Task, tasks: Task[], existing = false):
 // link may make a loop.
 export function validateTask(task: Task, tasks: Task[]): string | null {
   if (!task.label.trim()) return 'Give the task a name.';
+  if ((task.status === 'active' || task.status === 'done') && !task.assigneeId) return `Nobody has ${task.label} yet. Assign someone first.`;
   const prev = tasks.find((t) => t.id === task.id);
   const world = [...tasks.filter((t) => t.id !== task.id), task];
   for (const depId of task.dependsOn) {
@@ -216,8 +220,10 @@ export function validateTask(task: Task, tasks: Task[]): string | null {
   return null;
 }
 
-export function canAssign(task: Task, person: Person): Check {
+// person = null unassigns the task: nobody has it, and its desk sees it under "Needs someone".
+export function canAssign(task: Task, person: Person | null): Check {
   if (task.status === 'done') return refuse(`${task.label} is already done.`, 'Done');
+  if (!person) return task.assigneeId ? { ok: true } : refuse(`Nobody has ${task.label} yet.`, 'Unassigned');
   if (task.assigneeId === person.id) return refuse(`${person.name} already has this task.`, 'Has it');
   return { ok: true };
 }
@@ -246,6 +252,15 @@ export function suggestAssignees(type: TaskType, story: Story, people: Person[],
     suggested: withLoad.filter(fits).sort(byLoad),
     others: withLoad.filter((p) => !fits(p)).sort(byLoad),
   };
+}
+
+// The desk an unassigned task waits on, so it shows up in that desk's Requests:
+// photos go to the photo desk, fact-checks to the copy desk, sourcing and edits
+// to the story's own desk.
+export function deskForTask(task: Task, story: Story | undefined): string | null {
+  if (task.type === 'photo') return 'multimedia';
+  if (task.type === 'factcheck') return 'copy';
+  return story?.deskId ?? null;
 }
 
 // ---- Who is looking ------------------------------------------------------------------

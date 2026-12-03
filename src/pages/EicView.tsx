@@ -21,11 +21,11 @@ import { Clipping } from '../components/Clipping';
 import { PersonClipping } from '../components/PersonClipping';
 import { NewsroomMap, type StringMode } from '../components/NewsroomMap';
 import { StoryCard, StoryCardBody } from '../components/StoryCard';
-import { DeskFlag, Dropdown, LoadBar, StageFlag, StatusFlag, TaskIcon, UrgencyChip } from '../components/ui';
+import { DeskFlag, Dropdown, LoadBar, NobodyFlag, StageFlag, StatusFlag, TaskIcon, UrgencyChip } from '../components/ui';
 import { RuleError, useStore, type NewTaskInput } from '../data/store';
 import type { Person, Stage, Story, Task, TaskStatus } from '../data/types';
 import { STAGES, STATUS_LABEL } from '../data/types';
-import { canHandOff, canSetStatus, hoursUntil, isBlocked, loadFor, roleOf, waitingOn } from '../lib/logic';
+import { canHandOff, canSetStatus, deskForTask, hoursUntil, isBlocked, loadFor, roleOf, waitingOn } from '../lib/logic';
 import { navigate } from '../router';
 
 // When the phone dock is showing, it wins over the map columns underneath it.
@@ -153,17 +153,21 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
   }, [setTaskStatus, showToast]);
 
   // Building the dependency web. Each shows what happened, with Undo.
-  const nameOf = useCallback((id: string) => snap?.people.find((p) => p.id === id)?.name ?? id, [snap]);
+  const nameOf = useCallback((id: string | null) => (id ? snap?.people.find((p) => p.id === id)?.name ?? id : 'nobody yet'), [snap]);
   const undoWith = useCallback((fn: () => Promise<unknown>, done: string) => () => {
     fn().then(() => showToast({ text: done })).catch((e) => showToast({ text: `Couldn't undo: ${errText(e)}`, error: true }));
   }, [showToast]);
 
-  const doAssign = useCallback(async (task: Task, personId: string) => {
+  // personId = null unassigns the task.
+  const doAssign = useCallback(async (task: Task, personId: string | null) => {
     try {
       const prev = await assignTask(task.id, personId);
       showToast({
-        text: `${task.label} → ${nameOf(personId)}. Waiting for them to accept.`,
-        undo: undoWith(() => restoreTasks([prev]), `${task.label} is back with ${nameOf(prev.assigneeId)}.`),
+        text: personId
+          ? `${task.label} → ${nameOf(personId)}. Waiting for them to accept.`
+          : `${task.label} is unassigned. Its desk sees it under “Needs someone”.`,
+        undo: undoWith(() => restoreTasks([prev]),
+          prev.assigneeId ? `${task.label} is back with ${nameOf(prev.assigneeId)}.` : `${task.label} has nobody on it again.`),
       });
       return true;
     } catch (e) {
@@ -186,7 +190,12 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
   const doAddTask = useCallback(async (input: NewTaskInput) => {
     try {
       const t = await addTask(input);
-      showToast({ text: `Added “${t.label}” for ${nameOf(t.assigneeId)}. Waiting for them to accept.`, undo: undoWith(() => removeTask(t.id), `Removed “${t.label}”.`) });
+      showToast({
+        text: t.assigneeId
+          ? `Added “${t.label}” for ${nameOf(t.assigneeId)}. Waiting for them to accept.`
+          : `Added “${t.label}” with nobody on it yet. Its desk sees it under “Needs someone”.`,
+        undo: undoWith(() => removeTask(t.id), `Removed “${t.label}”.`),
+      });
       return true;
     } catch (e) {
       showToast({ text: errText(e), error: true });
@@ -228,9 +237,11 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
   const deskName = (id: string) => snap.desks.find((d) => d.id === id)?.name ?? id;
   const byStatus = (a: Task, b: Task) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.dueAt.localeCompare(b.dueAt);
 
-  // Desk heads: the work assigned to their desk's people, from every desk.
+  // Desk heads: the work assigned to their desk's people, from every desk, plus
+  // tasks nobody has yet that their desk would take (photos → photo desk, etc.).
   const deskPeople = new Set(snap.people.filter((p) => p.deskId === viewerDesk).map((p) => p.id));
-  const requests = role === 'desk' ? snap.tasks.filter((t) => t.status !== 'done' && deskPeople.has(t.assigneeId)).sort(byStatus) : [];
+  const requests = role === 'desk' ? snap.tasks.filter((t) => t.status !== 'done'
+    && (t.assigneeId ? deskPeople.has(t.assigneeId) : deskForTask(t, storyOf(t)) === viewerDesk)).sort(byStatus) : [];
   // Everyone else: their own tasks.
   const mine = role === 'staff' ? snap.tasks.filter((t) => t.assigneeId === viewerId).sort(byStatus) : [];
   const waitingForMe = mine.filter((t) => t.status === 'todo').length;
@@ -386,6 +397,7 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
               <span className="legend__item"><svg width="18" height="20" aria-hidden="true"><rect x="2" y="2" width="14" height="16" rx="2" className="legend__blocked" /></svg>Blocked</span>
               <span className="legend__item"><svg width="34" height="14" aria-hidden="true"><path d="M2 4 Q17 14 32 4" className="legend__string legend__string--waiting" /></svg>Waiting to be accepted</span>
               <span className="legend__item"><svg width="34" height="14" aria-hidden="true"><path d="M2 4 Q17 14 32 4" className="legend__string legend__string--accepted" /></svg>Accepted</span>
+              <span className="legend__item"><svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="7" className="legend__nobody" /></svg>Nobody on it</span>
               <span className="legend__item legend__urgency">
                 {(['now', 'soon', 'today', 'later'] as const).map((u) => (
                   <span key={u} className={`legend__u chip--${u}`}><span className="chip__dot" />{u === 'now' ? '<2h' : u === 'soon' ? '2–6h' : u === 'today' ? '6–24h' : '1d+'}</span>
@@ -433,6 +445,7 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
         <StoryTooltip story={tooltipStory} rect={hover?.rect ?? findPageRect(tooltipStory.id)} now={now}
           deskName={snap.desks.find((d) => d.id === tooltipStory.deskId)?.name ?? ''}
           blocked={isBlocked(tooltipStory, snap.tasks)} touch={!hover && !!previewId}
+          unassigned={snap.tasks.filter((t) => t.storyId === tooltipStory.id && !t.assigneeId && t.status !== 'done').length}
           onOpen={() => open(tooltipStory)} />
       )}
 
@@ -462,8 +475,8 @@ function findPageRect(storyId: string) {
   return el ? el.getBoundingClientRect() : null;
 }
 
-function StoryTooltip({ story, rect, now, deskName, blocked, touch, onOpen }: {
-  story: Story; rect: DOMRect | null; now: number; deskName: string; blocked: boolean; touch: boolean; onOpen: () => void;
+function StoryTooltip({ story, rect, now, deskName, blocked, unassigned, touch, onOpen }: {
+  story: Story; rect: DOMRect | null; now: number; deskName: string; blocked: boolean; unassigned: number; touch: boolean; onOpen: () => void;
 }) {
   if (!rect) return null;
   const stage = STAGES.find((s) => s.id === story.stage)!;
@@ -478,6 +491,7 @@ function StoryTooltip({ story, rect, now, deskName, blocked, touch, onOpen }: {
         <span>{stage.label}</span>
         <UrgencyChip hours={hoursUntil(story.nextDeadline, now)} prefix={stage.due} />
         {blocked && <span className="txt-blocked">Blocked</span>}
+        {unassigned > 0 && <span className="txt-nobody">{unassigned === 1 ? '1 task has nobody' : `${unassigned} tasks have nobody`}</span>}
       </div>
       {touch && <button className="tooltip__open" onClick={onOpen}>Tap again to open</button>}
     </div>
@@ -518,44 +532,44 @@ const GROUPS: { status: TaskStatus; title: string }[] = [
 ];
 
 function TaskList({ tasks, storyOf, deskName, nameOf, viewerDesk, now, onOpen, empty }: {
-  tasks: Task[]; storyOf: (t: Task) => Story | undefined; deskName: (id: string) => string; nameOf: (id: string) => string;
+  tasks: Task[]; storyOf: (t: Task) => Story | undefined; deskName: (id: string) => string; nameOf: (id: string | null) => string;
   viewerDesk: string | null; now: number; onOpen: (s: Story) => void; empty: string;
 }) {
   if (!tasks.length) return <p className="rail__empty">{empty}</p>;
+  const row = (t: Task) => {
+    const story = storyOf(t);
+    if (!story) return null;
+    return (
+      <li key={t.id}>
+        <button type="button" className={`req is-${t.status} ${t.assigneeId ? '' : 'is-nobody'}`} onClick={() => onOpen(story)}>
+          <span className="req__top">
+            <TaskIcon type={t.type} size={14} />
+            <span className="req__label">{t.label}</span>
+            {t.assigneeId ? <StatusFlag status={t.status} /> : <NobodyFlag />}
+          </span>
+          <span className="req__meta">
+            <span className="req__slug" style={{ color: `var(--desk-${story.deskId})` }}>{story.slug}</span>
+            {story.deskId !== viewerDesk && <span> · from {deskName(story.deskId)}</span>}
+            <span> · {nameOf(t.assigneeId)}</span>
+            <UrgencyChip hours={hoursUntil(t.dueAt, now)} />
+          </span>
+        </button>
+      </li>
+    );
+  };
+  // Tasks nobody has come first: someone on this desk needs to pick them up.
+  const sections = [
+    { key: 'nobody', title: 'Needs someone', group: tasks.filter((t) => !t.assigneeId) },
+    ...GROUPS.map(({ status, title }) => ({ key: status, title, group: tasks.filter((t) => !!t.assigneeId && t.status === status) })),
+  ];
   return (
     <div className="rail__list tasklist">
-      {GROUPS.map(({ status, title }) => {
-        const group = tasks.filter((t) => t.status === status);
-        if (!group.length) return null;
-        return (
-          <section key={status} className="tasklist__group" aria-label={title}>
-            <h3 className="tasklist__title">{title} <span className="rail__count">{group.length}</span></h3>
-            <ul>
-              {group.map((t) => {
-                const story = storyOf(t);
-                if (!story) return null;
-                return (
-                  <li key={t.id}>
-                    <button type="button" className={`req is-${t.status}`} onClick={() => onOpen(story)}>
-                      <span className="req__top">
-                        <TaskIcon type={t.type} size={14} />
-                        <span className="req__label">{t.label}</span>
-                        <StatusFlag status={t.status} />
-                      </span>
-                      <span className="req__meta">
-                        <span className="req__slug" style={{ color: `var(--desk-${story.deskId})` }}>{story.slug}</span>
-                        {story.deskId !== viewerDesk && <span> · from {deskName(story.deskId)}</span>}
-                        <span> · {nameOf(t.assigneeId)}</span>
-                        <UrgencyChip hours={hoursUntil(t.dueAt, now)} />
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        );
-      })}
+      {sections.map(({ key, title, group }) => group.length > 0 && (
+        <section key={key} className="tasklist__group" aria-label={title}>
+          <h3 className="tasklist__title">{title} <span className="rail__count">{group.length}</span></h3>
+          <ul>{group.map(row)}</ul>
+        </section>
+      ))}
     </div>
   );
 }

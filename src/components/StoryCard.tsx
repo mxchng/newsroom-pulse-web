@@ -35,8 +35,8 @@ export function StoryCardBody({ story, desk, tasks, people, now }: CardProps) {
         {open.length > 0 && (
           <span className="card__tasks">
             {open.map((t) => (
-              <span key={t.id} className={`card__task ${t.status === 'blocked' ? 'is-blocked' : ''}`}
-                title={`${t.label} (${t.weight}) · ${STATUS_LABEL[t.status]}`}>
+              <span key={t.id} className={`card__task ${t.status === 'blocked' ? 'is-blocked' : ''} ${t.assigneeId ? '' : 'is-nobody'}`}
+                title={`${t.label} (${t.weight}) · ${t.assigneeId ? STATUS_LABEL[t.status] : 'Unassigned'}`}>
                 <TaskIcon type={t.type} size={13} />
                 <Pips weight={t.weight} color={t.status === 'blocked' ? 'var(--blocked)' : 'var(--ink-2)'} />
               </span>
