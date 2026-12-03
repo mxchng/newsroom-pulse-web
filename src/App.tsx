@@ -44,8 +44,16 @@ export function App() {
               {source.label}
             </span>
           )}
-          {source?.kind === 'local' && (
-            <button className="btn btn--ghost btn--small" onClick={() => void reset()} title="Reset the demo data to tonight's starting state">
+          {source && (
+            <button
+              className="btn btn--ghost btn--small"
+              onClick={() => {
+                // With Supabase this resets the shared database for everyone, so ask first.
+                if (source.kind === 'supabase' && !window.confirm('Reset the shared database to tonight\'s starting state? This undoes everyone\'s changes.')) return;
+                void reset();
+              }}
+              title={source.kind === 'supabase' ? "Reset the shared database to tonight's starting state (affects everyone)" : "Reset the demo data to tonight's starting state"}
+            >
               Reset demo
             </button>
           )}
