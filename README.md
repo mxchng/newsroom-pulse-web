@@ -1,6 +1,8 @@
 # Newsroom Pulse (web)
 
-CIS 4120 implementation prototype: the editor-in-chief's view of a student newsroom.
+CIS 4120 implementation prototype: a live map of a student newsroom on production night.
+Editors see the whole floor, desk heads see the requests coming to their desk, and reporters
+and photographers get a short inbox on their phone (see "Demo logins").
 React + TypeScript + Vite, Supabase (hosted Postgres) for data, Vercel for hosting.
 
 ## Run it
