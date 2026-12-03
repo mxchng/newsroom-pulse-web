@@ -8,6 +8,12 @@ import { createClient } from '@supabase/supabase-js';
 import type { DataSource, HandoffInput } from './source';
 import type { Activity, Desk, Handoff, Person, Snapshot, Story, Task, TaskStatus } from './types';
 
+const taskRow = (t: Task) => ({
+  id: t.id, story_id: t.storyId, type: t.type, label: t.label, weight: t.weight,
+  status: t.status, assignee_id: t.assigneeId, due_at: t.dueAt, depends_on: t.dependsOn,
+  blocked_reason: t.blockedReason,
+});
+
 // Slack posting is on only when the Edge Function is deployed (see README).
 const SLACK_CHANNEL = import.meta.env.VITE_SLACK_CHANNEL as string | undefined;
 
@@ -86,11 +92,7 @@ export function createSupabaseSource(url: string, anonKey: string): DataSource {
 
     async saveTask(task: Task, byPersonId: string) {
       const { error } = await db.rpc('save_task', {
-        p_task: {
-          id: task.id, story_id: task.storyId, type: task.type, label: task.label, weight: task.weight,
-          status: task.status, assignee_id: task.assigneeId, due_at: task.dueAt, depends_on: task.dependsOn,
-          blocked_reason: task.blockedReason,
-        },
+        p_task: taskRow(task),
         p_by: byPersonId,
       });
       if (error) throw new Error(error.message);
@@ -98,6 +100,29 @@ export function createSupabaseSource(url: string, anonKey: string): DataSource {
 
     async deleteTask(taskId: string, byPersonId: string) {
       const { error } = await db.rpc('delete_task', { p_task_id: taskId, p_by: byPersonId });
+      if (error) throw new Error(error.message);
+    },
+
+    async createStory(story: Story, tasks: Task[], handoffs: Handoff[], byPersonId: string, restore: boolean) {
+      const { error } = await db.rpc('create_story', {
+        p_story: {
+          id: story.id, slug: story.slug, headline: story.headline, deck: story.deck, desk_id: story.deskId,
+          writer_id: story.writerId, editor_id: story.editorId, stage: story.stage,
+          next_deadline: story.nextDeadline, publish_at: story.publishAt,
+        },
+        p_tasks: tasks.map(taskRow),
+        p_handoffs: handoffs.map((h) => ({
+          id: h.id, from_stage: h.fromStage, to_stage: h.toStage, to_person_id: h.toPersonId,
+          by_person_id: h.byPersonId, created_at: h.at,
+        })),
+        p_by: byPersonId,
+        p_restore: restore,
+      });
+      if (error) throw new Error(error.message);
+    },
+
+    async deleteStory(storyId: string, byPersonId: string) {
+      const { error } = await db.rpc('delete_story', { p_story_id: storyId, p_by: byPersonId });
       if (error) throw new Error(error.message);
     },
 

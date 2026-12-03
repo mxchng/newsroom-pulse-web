@@ -5,6 +5,7 @@
 On the live site every change is saved to Supabase, so it's still there for whoever opens it next. Three things keep it that way:
 - **Reset demo is team-only.** It wipes everyone's changes, so on the live site it only shows after you open the site once with `?team` (https://newsroom-pulse-one.vercel.app/?team). That browser remembers it.
 - **The night doesn't go stale.** The seed is "production night" with deadlines a few hours out. When someone opens the app after more than an hour with nobody on it, `catch_up_clock()` (in `supabase/schema.sql`) moves every time forward by the length of the break, so the night picks up where it was left and changes stay as they were.
+- **Adding and deleting stories.** "+ New story" in the Budget tab opens a blank story: desk, slug, headline, writer, editor, when the draft is due, and its tasks and links (the dependency web). It's saved in one go by `create_story()`; "Delete story" at the bottom of a story removes it (with Undo).
 - **Supabase doesn't pause.** The free plan pauses a project after about a week without database activity. Vercel calls `api/keepalive.js` once a day (`crons` in `vercel.json`), which reads one row.
 
 CIS 4120 implementation prototype: a live map of a student newsroom on production night.

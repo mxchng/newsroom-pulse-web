@@ -295,6 +295,116 @@ $$;
 
 grant execute on function delete_task(text, text) to anon, authenticated;
 
+-- Add a story to tonight's budget with its tasks and what waits on what, in one
+-- transaction. Same rules as validateStory() in src/lib/logic.ts. A new story
+-- starts in Reporting and its tasks start as "to do"; each assigned task logs an
+-- "assigned" activity (their history and load), like save_task().
+-- p_restore = true puts back a story that was just deleted (the Undo after
+-- "Delete story"): its stage, task statuses and hand-off history come back as they
+-- were, and no new activity is logged.
+create or replace function create_story(p_story jsonb, p_tasks jsonb, p_handoffs jsonb, p_by text, p_restore boolean default false)
+returns stories
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  s stories;
+  ids text[];
+  tasks_in jsonb := coalesce(p_tasks, '[]'::jsonb);
+begin
+  if coalesce(p_story->>'slug', '') !~ '^[A-Z0-9][A-Z0-9-]{1,29}$' then
+    raise exception 'A slug is 2 to 30 capital letters, numbers or dashes, like CITY-BUDGET';
+  end if;
+  if coalesce(trim(p_story->>'headline'), '') = '' then
+    raise exception 'Give the story a headline';
+  end if;
+  if exists (select 1 from stories where id = p_story->>'id' or upper(slug) = upper(p_story->>'slug')) then
+    raise exception 'There''s already a story slugged %', p_story->>'slug';
+  end if;
+  if not exists (select 1 from desks where id = p_story->>'desk_id' and kind = 'print') then
+    raise exception 'Pick one of the print desks';
+  end if;
+  if not exists (select 1 from people where id = p_story->>'writer_id') then
+    raise exception 'Pick who is writing it';
+  end if;
+  if not exists (select 1 from people where id = p_story->>'editor_id') then
+    raise exception 'Pick who is editing it';
+  end if;
+
+  ids := array(select x->>'id' from jsonb_array_elements(tasks_in) x);
+  if exists (select 1 from jsonb_array_elements(tasks_in) x where coalesce(trim(x->>'label'), '') = '') then
+    raise exception 'Give every task a name';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(tasks_in) x, jsonb_array_elements_text(coalesce(x->'depends_on', '[]'::jsonb)) d
+    where d = x->>'id' or not d = any(ids)
+  ) then
+    raise exception 'A task can only wait on another task in this story';
+  end if;
+
+  insert into stories (id, slug, headline, deck, desk_id, writer_id, editor_id, stage, next_deadline, publish_at)
+  values (p_story->>'id', p_story->>'slug', trim(p_story->>'headline'), nullif(trim(p_story->>'deck'), ''),
+          p_story->>'desk_id', p_story->>'writer_id', p_story->>'editor_id',
+          case when p_restore then p_story->>'stage' else 'reporting' end,
+          (p_story->>'next_deadline')::timestamptz, (p_story->>'publish_at')::timestamptz)
+  returning * into s;
+
+  insert into tasks (id, story_id, type, label, weight, status, assignee_id, due_at, depends_on, blocked_reason)
+  select x->>'id', s.id, x->>'type', trim(x->>'label'), x->>'weight',
+         case when p_restore then x->>'status' else 'todo' end,
+         nullif(x->>'assignee_id', ''), (x->>'due_at')::timestamptz,
+         array(select jsonb_array_elements_text(coalesce(x->'depends_on', '[]'::jsonb))),
+         case when p_restore then nullif(x->>'blocked_reason', '') end
+  from jsonb_array_elements(tasks_in) x;
+
+  if exists (
+    with recursive up(start, id) as (
+      select t.id, unnest(t.depends_on) from tasks t where t.story_id = s.id
+      union
+      select up.start, unnest(x.depends_on) from tasks x join up on x.id = up.id
+    )
+    select 1 from up where up.start = up.id
+  ) then
+    raise exception 'Those links would make a loop';
+  end if;
+  if exists (select 1 from tasks t where t.story_id = s.id and t.status in ('active', 'done') and t.assignee_id is null) then
+    raise exception 'A task that has started needs someone on it';
+  end if;
+
+  if p_restore then
+    insert into handoffs (id, story_id, from_stage, to_stage, to_person_id, by_person_id, created_at)
+    select (h->>'id')::uuid, s.id, h->>'from_stage', h->>'to_stage', nullif(h->>'to_person_id', ''),
+           nullif(h->>'by_person_id', ''), (h->>'created_at')::timestamptz
+    from jsonb_array_elements(coalesce(p_handoffs, '[]'::jsonb)) h
+    where (h->>'id') ~ '^[0-9a-f-]{36}$';
+  else
+    insert into activity (at, person_id, kind, story_slug, task_type, weight, note)
+    select now(), t.assignee_id, 'assigned', s.slug, t.type, t.weight, t.label || ' · assigned by ' || p_by
+    from tasks t where t.story_id = s.id and t.assignee_id is not null;
+  end if;
+
+  return s;
+end;
+$$;
+
+grant execute on function create_story(jsonb, jsonb, jsonb, text, boolean) to anon, authenticated;
+
+-- Take a story off the budget. Its tasks and hand-off history go with it; past
+-- activity stays in people's history.
+create or replace function delete_story(p_story_id text, p_by text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  delete from stories where id = p_story_id;
+end;
+$$;
+
+grant execute on function delete_story(text, text) to anon, authenticated;
+
 -- Live updates (used to keep several open browsers in sync).
 do $$
 begin

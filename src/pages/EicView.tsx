@@ -18,11 +18,12 @@ import {
 } from '@dnd-kit/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Clipping } from '../components/Clipping';
+import { NewStory } from '../components/NewStory';
 import { PersonClipping } from '../components/PersonClipping';
 import { NewsroomMap, type StringMode } from '../components/NewsroomMap';
 import { StoryCard, StoryCardBody } from '../components/StoryCard';
 import { DeskFlag, Dropdown, LoadBar, NobodyFlag, StageFlag, StatusFlag, TaskIcon, UrgencyChip } from '../components/ui';
-import { RuleError, useStore, type NewTaskInput } from '../data/store';
+import { RuleError, useStore, type NewStoryInput, type NewTaskInput } from '../data/store';
 import type { Person, Stage, Story, Task, TaskStatus } from '../data/types';
 import { STAGES, STATUS_LABEL } from '../data/types';
 import { canHandOff, canSetStatus, deskForTask, hoursUntil, isBlocked, loadFor, roleOf, waitingOn } from '../lib/logic';
@@ -59,8 +60,11 @@ type Tab = 'mine' | 'requests' | 'budget' | 'staff';
 const STATUS_ORDER: Record<TaskStatus, number> = { blocked: 0, todo: 1, active: 2, done: 3 };
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function EicView({ selectedId, selectedPersonId }: { selectedId: string | null; selectedPersonId: string | null }) {
-  const { snap, now, handOff, setTaskStatus, viewerId, assignTask, editTask, addTask, removeTask, restoreTasks, slack } = useStore();
+export function EicView({ selectedId, selectedPersonId, creating = false }: { selectedId: string | null; selectedPersonId: string | null; creating?: boolean }) {
+  const {
+    snap, now, handOff, setTaskStatus, viewerId, assignTask, editTask, addTask, removeTask, restoreTasks,
+    addStory, removeStory, restoreStory, slack,
+  } = useStore();
   const [tab, setTab] = useState<Tab>('budget');
   const [deskFilter, setDeskFilter] = useState<string | null>(null);
   const [stageFilter, setStageFilter] = useState<Stage | null>(null);
@@ -214,6 +218,36 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
     }
   }, [removeTask, restoreTasks, undoWith, showToast]);
 
+  const doAddStory = useCallback(async (input: NewStoryInput) => {
+    try {
+      const s = await addStory(input);
+      navigate(`/story/${s.id}`);
+      showToast({
+        text: `Added ${s.slug} to tonight's budget.`,
+        undo: undoWith(() => { navigate('/'); return removeStory(s.id); }, `Took ${s.slug} off the budget.`),
+      });
+      return true;
+    } catch (e) {
+      showToast({ text: errText(e), error: true });
+      return false;
+    }
+  }, [addStory, removeStory, undoWith, showToast]);
+
+  const doDeleteStory = useCallback(async (story: Story) => {
+    try {
+      const removed = await removeStory(story.id);
+      navigate('/');
+      showToast({
+        text: `Deleted ${story.slug}.`,
+        undo: removed ? undoWith(() => restoreStory(removed).then(() => navigate(`/story/${story.id}`)), `${story.slug} is back.`) : undefined,
+      });
+      return true;
+    } catch (e) {
+      showToast({ text: errText(e), error: true });
+      return false;
+    }
+  }, [removeStory, restoreStory, undoWith, showToast]);
+
   const printDesks = useMemo(() => (snap?.desks ?? []).filter((d) => d.kind === 'print').sort((a, b) => a.sort - b.sort), [snap]);
   const budget = useMemo(
     () => [...(snap?.stories ?? [])].sort((a, b) => a.nextDeadline.localeCompare(b.nextDeadline)),
@@ -224,7 +258,9 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
 
   if (!snap) return null;
 
-  const selected = selectedId ? snap.stories.find((s) => s.id === selectedId) ?? null : null;
+  const canEdit = role !== 'staff';
+  const newStory = creating && canEdit;
+  const selected = !newStory && selectedId ? snap.stories.find((s) => s.id === selectedId) ?? null : null;
   const selectedPerson = !selected && selectedPersonId ? snap.people.find((p) => p.id === selectedPersonId) ?? null : null;
   const activeStory = activeId ? snap.stories.find((s) => s.id === activeId) ?? null : null;
   const staff = snap.people.filter((p) => p.capacity != null)
@@ -232,7 +268,6 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
     .sort((a, b) => b.load.ratio - a.load.ratio);
   const overCount = staff.filter((s) => s.load.state === 'over').length;
 
-  const canEdit = role !== 'staff';
   const storyOf = (t: Task) => snap.stories.find((x) => x.id === t.storyId);
   const deskName = (id: string) => snap.desks.find((d) => d.id === id)?.name ?? id;
   const byStatus = (a: Task, b: Task) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.dueAt.localeCompare(b.dueAt);
@@ -278,7 +313,7 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
     // full height of the map, and the phone dock is fixed to the bottom).
     <DndContext sensors={sensors} collisionDetection={collision} autoScroll={false} onDragStart={onDragStart} onDragEnd={onDragEnd}
       onDragCancel={() => setActiveId(null)}>
-      <div className={`eic eic--${role} ${selected || selectedPerson ? 'has-clipping' : ''}`}>
+      <div className={`eic eic--${role} ${selected || selectedPerson || newStory ? 'has-clipping' : ''}`}>
         <section className="rail" aria-label="Tonight's budget">
           <div className="rail__tabs" role="tablist">
             {tabs.map((t) => (
@@ -334,6 +369,9 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
                 />
               </div>
               <div className="rail__list">
+                {canEdit && (
+                  <button type="button" className="btn btn--ghost btn--small rail__new" onClick={() => navigate('/new')}>+ New story</button>
+                )}
                 {filtered.length === 0 && (
                   <p className="rail__empty">
                     No stories match.{' '}
@@ -432,7 +470,13 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
             onHandOff={(story, stage) => void doHandOff(story, stage, 'Moved')}
             onSetStatus={(task, status) => void doSetStatus(task, status)}
             canEdit={canEdit} viewerId={viewerId}
-            onAssign={doAssign} onEditTask={doEditTask} onAddTask={doAddTask} onRemoveTask={doRemoveTask} />
+            onAssign={doAssign} onEditTask={doEditTask} onAddTask={doAddTask} onRemoveTask={doRemoveTask}
+            onDeleteStory={doDeleteStory} />
+        )}
+        {newStory && (
+          <NewStory desks={printDesks} people={snap.people} stories={snap.stories} tasks={snap.tasks} activity={snap.activity} now={now}
+            defaultDeskId={printDesks.some((d) => d.id === viewerDesk) ? viewerDesk! : printDesks[0]?.id ?? ''}
+            onCancel={() => navigate('/')} onCreate={doAddStory} />
         )}
         {selectedPerson && (
           <PersonClipping person={selectedPerson} desk={snap.desks.find((d) => d.id === selectedPerson.deskId)}

@@ -375,6 +375,26 @@ code { font-family: var(--font-mono); font-size: 0.92em; background: var(--paper
   .eic.has-clipping .rail { display: flex; }
 }
 
+/* ---- New story ---------------------------------------------------------------- */
+.rail__new { width: 100%; flex: none; }
+.newstory__headline { display: block; width: 100%; font: 700 var(--text-xl)/1.12 var(--font-serif); color: var(--ink); background: transparent; border: 0; border-bottom: 1px dashed var(--rule); padding: 2px 26px 6px 0; margin: 6px 0 14px; resize: none; }
+.newstory__headline::placeholder { color: var(--ink-3); }
+.newstory__headline:focus { outline: none; border-bottom-color: var(--ink); }
+.newstory__fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 8px; }
+.newstory__status { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; padding-bottom: 6px; }
+.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.field__input { height: 34px; font: inherit; font-size: 13px; border: 1px solid var(--rule); background: var(--card); border-radius: 8px; padding: 0 10px; min-width: 0; transition: border-color 0.15s; }
+.field__input:hover { border-color: var(--ink-3); }
+.field__input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+.field__input--mono { font-family: var(--font-mono); letter-spacing: 0.02em; }
+.newstory__adds { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.newstory__actions { display: flex; gap: 6px; margin-top: 22px; }
+.newstory__problem { margin: 8px 0 0; font-size: 12px; }
+.btn--danger { color: var(--blocked); border-color: color-mix(in srgb, var(--blocked) 40%, transparent); }
+.btn--danger:hover:not(:disabled) { background: var(--blocked-tint); }
+.clipping__delete { margin-top: 26px; }
+div.clipping__delete { font-size: var(--text-sm); }
+
 /* ---- Phones and small tablets ----------------------------------------------- */
 @media (min-width: 900px) {
   .dock { display: none; }

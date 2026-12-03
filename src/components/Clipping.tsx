@@ -32,18 +32,20 @@ interface Props {
   onEditTask: (task: Task, patch: { weight?: Weight; dependsOn?: string[] }, summary: string) => Promise<boolean>;
   onAddTask: (input: NewTaskInput) => Promise<boolean>;
   onRemoveTask: (task: Task) => Promise<boolean>;
+  onDeleteStory: (story: Story) => Promise<boolean>;
 }
 
 type Tool = { taskId: string; tool: 'assign' | 'links' };
 
 export function Clipping({
   story, desk, tasks, people, handoffs, activity, now, onClose, onHandOff, onSetStatus,
-  canEdit, viewerId, onAssign, onEditTask, onAddTask, onRemoveTask,
+  canEdit, viewerId, onAssign, onEditTask, onAddTask, onRemoveTask, onDeleteStory,
 }: Props) {
   const [personId, setPersonId] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
   const [adding, setAdding] = useState(false);
-  useEffect(() => { setPersonId(null); setTool(null); setAdding(false); }, [story.id]);
+  const [deleting, setDeleting] = useState(false);
+  useEffect(() => { setPersonId(null); setTool(null); setAdding(false); setDeleting(false); }, [story.id]);
   const toggle = (taskId: string, kind: Tool['tool']) =>
     setTool((cur) => (cur?.taskId === taskId && cur.tool === kind ? null : { taskId, tool: kind }));
 
@@ -78,7 +80,6 @@ export function Clipping({
         <div className="clipping__byline">
           By {writer?.name ?? 'staff'}{editor ? ` · Edited by ${editor.name}` : ''}
         </div>
-        <p className="clipping__deck">{story.deck}</p>
 
         <div className="clipping__meta">
           <StageFlag stage={story.stage} />
@@ -99,10 +100,6 @@ export function Clipping({
         <h3 className="clipping__section">Dependency web</h3>
         <DependencyWeb story={story} storyTasks={storyTasks} allTasks={tasks} people={people}
           selectedPersonId={personId} onSelectPerson={setPersonId} focusTaskId={tool?.taskId ?? null} />
-        <p className="clipping__hint">
-          Line thickness = task weight; arrows = has to happen first. Tap a person to see their workload.
-          {canEdit && ' Build the web below: tap who has a task to reassign it, the dots to change its weight, ⋯ to change what it waits on.'}
-        </p>
         {canEdit && (adding ? (
           <AddTaskForm story={story} storyTasks={storyTasks} people={people} tasks={tasks}
             onAdd={(input) => { void onAddTask(input).then((ok) => { if (ok) setAdding(false); }); }}
@@ -117,7 +114,7 @@ export function Clipping({
 
         <h3 className="clipping__section">Tasks</h3>
         <ul className="clipping__tasks">
-          {storyTasks.length === 0 && <li className="clipping__hint">No tasks yet.{canEdit ? ' Add one above.' : ''}</li>}
+          {storyTasks.length === 0 && <li className="clipping__hint">No tasks yet.</li>}
           {storyTasks.map((t) => {
             const next = nextStatus(t);
             const check = canSetStatus(t, next.to, tasks);
@@ -189,7 +186,6 @@ export function Clipping({
             );
           })}
         </ul>
-        <p className="clipping__hint">A task can't start or finish until the tasks it waits on (the arrows above) are done.</p>
 
         <h3 className="clipping__section">Hand off</h3>
         <div className="clipping__handoff">
@@ -206,7 +202,6 @@ export function Clipping({
             );
           })}
         </div>
-        <p className="clipping__hint">Stories move forward one stop at a time, and only once that stop's tasks are done. Sending a story back is always allowed. You can also drag this clipping (“Drag to hand off” at the top), the story's page on the floor, or its card in the budget onto a stop.</p>
 
         {history.length > 0 && (
           <>
@@ -224,6 +219,23 @@ export function Clipping({
             </ul>
           </>
         )}
+
+        {canEdit && (deleting ? (
+          <div className="addtask clipping__delete" role="group" aria-label={`Delete ${story.slug}`}>
+            <span>Delete {story.slug}{storyTasks.length ? ` and its ${storyTasks.length} task${storyTasks.length === 1 ? '' : 's'}` : ''}?</span>
+            <div className="assign__actions">
+              <button type="button" className="btn btn--small btn--danger"
+                onClick={() => { void onDeleteStory(story).then((ok) => { if (!ok) setDeleting(false); }); }}>
+                Delete
+              </button>
+              <button type="button" className="btn btn--ghost btn--small" onClick={() => setDeleting(false)}>Cancel</button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" className="btn btn--ghost btn--small btn--danger clipping__delete" onClick={() => setDeleting(true)}>
+            Delete story
+          </button>
+        ))}
       </div>
     </aside>
   );

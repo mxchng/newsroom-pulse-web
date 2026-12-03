@@ -1,5 +1,5 @@
 // Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
-import type { Handoff, Snapshot, Stage, Task, TaskStatus } from './types';
+import type { Handoff, Snapshot, Stage, Story, Task, TaskStatus } from './types';
 
 export interface HandoffInput {
   storyId: string;
@@ -22,6 +22,11 @@ export interface DataSource {
   saveTask(task: Task, byPersonId: string): Promise<void>;
   // Remove a task; tasks that waited on it stop waiting on it.
   deleteTask(taskId: string, byPersonId: string): Promise<void>;
+  // Add a story with its tasks and links in one go (stage Reporting, tasks to do).
+  // restore = put back a story that was just deleted, exactly as it was (Undo).
+  createStory(story: Story, tasks: Task[], handoffs: Handoff[], byPersonId: string, restore: boolean): Promise<void>;
+  // Take a story off the budget, with its tasks and hand-off history.
+  deleteStory(storyId: string, byPersonId: string): Promise<void>;
   // Post a hand-off to the newsroom's Slack channel (Supabase + Slack only).
   postToSlack?(text: string): Promise<void>;
   subscribe(onChange: () => void): () => void;

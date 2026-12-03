@@ -220,6 +220,47 @@ export function validateTask(task: Task, tasks: Task[]): string | null {
   return null;
 }
 
+// ---- New stories --------------------------------------------------------------------
+// Same rules as create_story() in supabase/schema.sql.
+
+// Slugs are the short names the newsroom uses for a story: capitals and dashes.
+export function slugify(text: string, maxWords = 3) {
+  return text.toUpperCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
+    .slice(0, maxWords).join('-').slice(0, 30).replace(/-+$/, '');
+}
+export const SLUG_RE = /^[A-Z0-9][A-Z0-9-]{1,29}$/;
+export const storyIdFor = (slug: string) => slug.toLowerCase();
+
+// The story and its tasks, as they would be saved. Returns what's wrong, or null.
+export function validateStory(story: Story, storyTasks: Task[], stories: Story[], people: Person[], printDeskIds: string[]): string | null {
+  if (!SLUG_RE.test(story.slug)) return 'A slug is 2 to 30 capital letters, numbers or dashes, like CITY-BUDGET.';
+  if (stories.some((s) => s.id === story.id || s.slug.toUpperCase() === story.slug.toUpperCase())) return `There’s already a story slugged ${story.slug}.`;
+  if (!story.headline.trim()) return 'Give the story a headline.';
+  if (!printDeskIds.includes(story.deskId)) return 'Pick one of the print desks.';
+  if (!people.some((p) => p.id === story.writerId)) return 'Pick who is writing it.';
+  if (!people.some((p) => p.id === story.editorId)) return 'Pick who is editing it.';
+  if (Number.isNaN(Date.parse(story.nextDeadline))) return 'Pick when the draft is due.';
+  for (const t of storyTasks) {
+    const problem = validateTask(t, storyTasks);
+    if (problem) return problem;
+  }
+  return null;
+}
+
+// Who to offer to write or edit a story on a desk: that desk's people first.
+export function suggestStoryPeople(job: 'writer' | 'editor', deskId: string, people: Person[], tasks: Task[]) {
+  const fits = (p: Person) => job === 'writer'
+    ? p.deskId === deskId && !p.isStaff
+    : (p.deskId === deskId && p.isStaff) || p.deskId === 'masthead';
+  const byLoad = (a: Person, b: Person) => loadFor(a, tasks).ratio - loadFor(b, tasks).ratio || a.name.localeCompare(b.name);
+  const others = (p: Person) => job === 'writer' ? p.deskId !== 'masthead' : p.isStaff;
+  return {
+    suggested: people.filter(fits).sort(byLoad),
+    others: people.filter((p) => !fits(p) && others(p)).sort(byLoad),
+  };
+}
+
 // person = null unassigns the task: nobody has it, and its desk sees it under "Needs someone".
 export function canAssign(task: Task, person: Person | null): Check {
   if (task.status === 'done') return refuse(`${task.label} is already done.`, 'Done');

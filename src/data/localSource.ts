@@ -3,10 +3,10 @@
 // works with no Supabase project. Hand-offs are saved the same way, and other
 // tabs on the same browser pick them up through the `storage` event.
 
-import { validateTask } from '../lib/logic';
+import { validateStory, validateTask } from '../lib/logic';
 import { generateSeed } from './seed';
 import type { DataSource, HandoffInput } from './source';
-import type { Handoff, Snapshot, Task, TaskStatus } from './types';
+import type { Handoff, Snapshot, Story, Task, TaskStatus } from './types';
 
 const KEY = 'newsroom-pulse-demo-v4';
 const MAX_AGE_MS = 8 * 3600_000; // re-seed so deadlines always look like "tonight"
@@ -121,6 +121,33 @@ export function createLocalSource(): DataSource {
       s.snap.tasks = s.snap.tasks
         .filter((t) => t.id !== taskId)
         .map((t) => (t.dependsOn.includes(taskId) ? { ...t, dependsOn: t.dependsOn.filter((d) => d !== taskId) } : t));
+      write(s);
+    },
+    async createStory(story: Story, tasks: Task[], handoffs: Handoff[], byPersonId: string, restore: boolean) {
+      const s = current();
+      // Same checks as create_story() in schema.sql.
+      const print = s.snap.desks.filter((d) => d.kind === 'print').map((d) => d.id);
+      const problem = validateStory(story, tasks, s.snap.stories, s.snap.people, print);
+      if (problem) throw new Error(problem);
+      s.snap.stories.push({ ...story, stage: restore ? story.stage : 'reporting' });
+      s.snap.tasks.push(...tasks.map((t) => ({ ...t, storyId: story.id, ...(restore ? {} : { status: 'todo' as const, blockedReason: null }) })));
+      if (restore) s.snap.handoffs.push(...handoffs);
+      else {
+        for (const t of tasks) {
+          if (!t.assigneeId) continue;
+          s.snap.activity.push({
+            id: `a-${newId()}`, at: new Date().toISOString(), personId: t.assigneeId, kind: 'assigned',
+            storySlug: story.slug, taskType: t.type, weight: t.weight, note: `${t.label} · assigned by ${byPersonId}`,
+          });
+        }
+      }
+      write(s);
+    },
+    async deleteStory(storyId: string) {
+      const s = current();
+      s.snap.stories = s.snap.stories.filter((x) => x.id !== storyId);
+      s.snap.tasks = s.snap.tasks.filter((t) => t.storyId !== storyId);
+      s.snap.handoffs = s.snap.handoffs.filter((h) => h.storyId !== storyId);
       write(s);
     },
     subscribe(onChange) {

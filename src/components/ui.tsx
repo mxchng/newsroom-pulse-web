@@ -139,10 +139,12 @@ export function StageFlag({ stage }: { stage: Stage }) {
 export function Dropdown({ label, value, options, onChange, face }: {
   label: string;
   value: string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; group?: string }[]; // group = <optgroup> label
   onChange: (value: string) => void;
   face: ReactNode;
 }) {
+  const opt = (o: { value: string; label: string }) => <option key={o.value} value={o.value}>{o.label}</option>;
+  const groups = [...new Set(options.map((o) => o.group ?? ''))];
   return (
     <label className="dropdown">
       <span className="dropdown__label">{label}</span>
@@ -153,7 +155,9 @@ export function Dropdown({ label, value, options, onChange, face }: {
           <path d="m6 9 6 6 6-6" />
         </svg>
         <select className="dropdown__native" value={value} onChange={(e) => onChange(e.target.value)}>
-          {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          {groups.map((g) => (g
+            ? <optgroup key={g} label={g}>{options.filter((o) => o.group === g).map(opt)}</optgroup>
+            : options.filter((o) => !o.group).map(opt)))}
         </select>
       </span>
     </label>

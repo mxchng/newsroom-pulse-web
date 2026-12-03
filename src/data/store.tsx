@@ -1,9 +1,9 @@
 // Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { canAssign, canHandOff, canSetStatus, ownerForStage, validateTask } from '../lib/logic';
+import { canAssign, canHandOff, canSetStatus, ownerForStage, storyIdFor, validateStory, validateTask } from '../lib/logic';
 import { EIC_ID } from './seed';
 import { createSource, type DataSource } from './source';
-import type { Activity, Handoff, Snapshot, Stage, Task, TaskStatus, TaskType, Weight } from './types';
+import type { Activity, Handoff, Snapshot, Stage, Story, Task, TaskStatus, TaskType, Weight } from './types';
 import { STAGES } from './types';
 
 // Demo logins: who the app is "signed in" as on this device. Kept per browser, so a
@@ -22,6 +22,14 @@ function initialViewer() {
 }
 
 export interface NewTaskInput { storyId: string; type: TaskType; label: string; weight: Weight; assigneeId: string | null; dependsOn: string[] }
+// A new story as the form has it. Task ids are the form's own; dependsOn uses them.
+export interface NewStoryInput {
+  slug: string; headline: string; deck: string; deskId: string; writerId: string; editorId: string;
+  nextDeadline: string; // ISO
+  tasks: { id: string; type: TaskType; label: string; weight: Weight; assigneeId: string | null; dependsOn: string[] }[];
+}
+// Everything a deleted story had, so Undo can put it back exactly.
+export interface RemovedStory { story: Story; tasks: Task[]; handoffs: Handoff[] }
 export interface SlackNotice { id: number; ok: boolean; text: string }
 
 interface StoreValue {
@@ -39,6 +47,10 @@ interface StoreValue {
   addTask(input: NewTaskInput): Promise<Task>;
   removeTask(taskId: string): Promise<Task[]>; // the removed task, then the tasks that waited on it
   restoreTasks(tasks: Task[]): Promise<void>;
+  // Adding and removing stories (editors).
+  addStory(input: NewStoryInput): Promise<Story>;
+  removeStory(storyId: string): Promise<RemovedStory | null>;
+  restoreStory(removed: RemovedStory): Promise<void>;
   // Slack: posting hand-offs to the newsroom channel (Supabase + Slack only).
   slack: { channel: string | null; on: boolean; setOn(on: boolean): void; notice: SlackNotice | null };
   reset(): Promise<void>;
@@ -282,6 +294,89 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     for (const t of tasks) await putTask(t, false);
   }, [putTask]);
 
+  // Build the story and its tasks the way they'll be saved: stage Reporting, every
+  // task "to do", due dates spaced half an hour apart up to the story's deadline
+  // (like the seed), publishing 6 hours after the draft is due.
+  const addStory = useCallback(async (input: NewStoryInput) => {
+    const src = sourceRef.current;
+    const snap = snapRef.current;
+    if (!src || !snap) throw new RuleError('Still loading.');
+    const slug = input.slug.trim().toUpperCase();
+    const id = storyIdFor(slug);
+    const deadline = Date.parse(input.nextDeadline);
+    const story: Story = {
+      id, slug, headline: input.headline.trim(), deck: input.deck.trim(), deskId: input.deskId,
+      writerId: input.writerId, editorId: input.editorId, stage: 'reporting',
+      nextDeadline: new Date(deadline).toISOString(), publishAt: new Date(deadline + 6 * 3600_000).toISOString(),
+    };
+    const newId = new Map(input.tasks.map((t, i) => [t.id, `${id}-${i + 1}`]));
+    const n = input.tasks.length;
+    const tasks: Task[] = input.tasks.map((t, i) => ({
+      id: newId.get(t.id)!, storyId: id, type: t.type, label: t.label.trim(), weight: t.weight, status: 'todo',
+      assigneeId: t.assigneeId, dueAt: new Date(deadline - (n - i - 1) * 1800_000).toISOString(),
+      dependsOn: t.dependsOn.map((d) => newId.get(d)).filter((d): d is string => !!d), blockedReason: null,
+    }));
+    const print = snap.desks.filter((d) => d.kind === 'print').map((d) => d.id);
+    const problem = validateStory(story, tasks, snap.stories, snap.people, print);
+    if (problem) throw new RuleError(problem);
+    const at = new Date().toISOString();
+    const assigned: Activity[] = tasks.filter((t) => t.assigneeId).map((t) => ({
+      id: `pending-${t.id}`, at, personId: t.assigneeId!, kind: 'assigned', storySlug: slug, taskType: t.type, weight: t.weight, note: t.label,
+    }));
+    const before = snap;
+    setSnap({ ...snap, stories: [...snap.stories, story], tasks: [...snap.tasks, ...tasks], activity: [...snap.activity, ...assigned] });
+    try {
+      await src.createStory(story, tasks, [], viewerRef.current, false);
+    } catch (e) {
+      setSnap(before);
+      throw e;
+    }
+    return story;
+  }, [setSnap]);
+
+  const removeStory = useCallback(async (storyId: string) => {
+    const src = sourceRef.current;
+    const snap = snapRef.current;
+    if (!src || !snap) return null;
+    const story = snap.stories.find((s) => s.id === storyId);
+    if (!story) throw new RuleError('That story no longer exists.');
+    const removed: RemovedStory = {
+      story,
+      tasks: snap.tasks.filter((t) => t.storyId === storyId),
+      handoffs: snap.handoffs.filter((h) => h.storyId === storyId && !h.id.startsWith('pending-')),
+    };
+    const before = snap;
+    setSnap({
+      ...snap,
+      stories: snap.stories.filter((s) => s.id !== storyId),
+      tasks: snap.tasks.filter((t) => t.storyId !== storyId),
+      handoffs: snap.handoffs.filter((h) => h.storyId !== storyId),
+    });
+    try {
+      await src.deleteStory(storyId, viewerRef.current);
+    } catch (e) {
+      setSnap(before);
+      throw e;
+    }
+    return removed;
+  }, [setSnap]);
+
+  // Undo a delete: the story comes back where it was, with its tasks and history.
+  const restoreStory = useCallback(async ({ story, tasks, handoffs }: RemovedStory) => {
+    const src = sourceRef.current;
+    const snap = snapRef.current;
+    if (!src || !snap) return;
+    if (snap.stories.some((s) => s.id === story.id)) return;
+    const before = snap;
+    setSnap({ ...snap, stories: [...snap.stories, story], tasks: [...snap.tasks, ...tasks], handoffs: [...handoffs, ...snap.handoffs] });
+    try {
+      await src.createStory(story, tasks, handoffs, viewerRef.current, true);
+    } catch (e) {
+      setSnap(before);
+      throw e;
+    }
+  }, [setSnap]);
+
   const reset = useCallback(async () => {
     await sourceRef.current?.reset();
     await reload();
@@ -290,7 +385,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   return (
     <StoreContext.Provider value={{
       snap, error, now, source: sourceInfo, viewerId, setViewer, handOff, setTaskStatus,
-      assignTask, editTask, addTask, removeTask, restoreTasks,
+      assignTask, editTask, addTask, removeTask, restoreTasks, addStory, removeStory, restoreStory,
       slack: { channel: sourceInfo?.kind === 'supabase' ? slackChannel : null, on: slackOn, setOn: setSlackOn, notice: slackNotice },
       reset,
     }}>

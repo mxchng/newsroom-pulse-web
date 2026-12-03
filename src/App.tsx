@@ -77,7 +77,7 @@ export function App() {
       {!snap && !error && <div className="loading">Loading tonight's budget…</div>}
 
       {snap && page === 'map' && <EicView selectedId={storyMatch ? decodeURIComponent(storyMatch[1]) : null}
-        selectedPersonId={personMatch ? decodeURIComponent(personMatch[1]) : null} />}
+        selectedPersonId={personMatch ? decodeURIComponent(personMatch[1]) : null} creating={path === '/new'} />}
       {page === 'styles' && <StylesPage />}
       {page === 'hello' && <HelloPage />}
     </div>

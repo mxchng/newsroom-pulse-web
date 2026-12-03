@@ -3,6 +3,7 @@
 //   /            Newsroom Map (EIC view)
 //   /story/:id   same view with that story's clipping open
 //   /person/:id  same view with that person's panel open
+//   /new         same view with a blank story to fill in (editors)
 //   /styles      style guide
 //   /hello       "Hello world" from the database
 // Set VITE_ROUTER=hash to keep the route in the URL hash instead (#styles,
