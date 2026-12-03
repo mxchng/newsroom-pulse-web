@@ -93,6 +93,10 @@ ${rows(seed.handoffs.map((h) => [q(h.storyId), q(h.fromStage), q(h.toStage), q(h
 
   insert into app_meta (key, value) values (${q('hello')}, ${q(seed.hello)})
   on conflict (key) do update set value = excluded.value;
+
+  -- Start the demo clock now (see catch_up_clock() in schema.sql).
+  insert into app_meta (key, value) values ('clock', now()::text)
+  on conflict (key) do update set value = excluded.value;
 end;
 $fn$;
 

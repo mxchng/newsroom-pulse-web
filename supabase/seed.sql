@@ -153,6 +153,10 @@ begin
 
   insert into app_meta (key, value) values ('hello', 'Hello world')
   on conflict (key) do update set value = excluded.value;
+
+  -- Start the demo clock now (see catch_up_clock() in schema.sql).
+  insert into app_meta (key, value) values ('clock', now()::text)
+  on conflict (key) do update set value = excluded.value;
 end;
 $fn$;
 

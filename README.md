@@ -2,6 +2,11 @@
 
 **Live:** https://newsroom-pulse-one.vercel.app (Vercel, deploys automatically on every push to `main`; data in the Supabase project `newsroom-pulse`).
 
+On the live site every change is saved to Supabase, so it's still there for whoever opens it next. Three things keep it that way:
+- **Reset demo is team-only.** It wipes everyone's changes, so on the live site it only shows after you open the site once with `?team` (https://newsroom-pulse-one.vercel.app/?team). That browser remembers it.
+- **The night doesn't go stale.** The seed is "production night" with deadlines a few hours out. When someone opens the app after more than an hour with nobody on it, `catch_up_clock()` (in `supabase/schema.sql`) moves every time forward by the length of the break, so the night picks up where it was left and changes stay as they were.
+- **Supabase doesn't pause.** The free plan pauses a project after about a week without database activity. Vercel calls `api/keepalive.js` once a day (`crons` in `vercel.json`), which reads one row.
+
 CIS 4120 implementation prototype: a live map of a student newsroom on production night.
 Editors see the whole floor, desk heads see the requests coming to their desk, and reporters
 and photographers get a short inbox on their phone (see "Demo logins").
@@ -24,7 +29,7 @@ the database). "Reset demo" in the header puts it back to tonight's starting sta
 3. `cp .env.example .env.local` and fill in:
    - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (Project Settings → API)
    - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (only used by the seed script, never shipped to the browser)
-4. Load the data: paste `supabase/seed.sql` into the SQL Editor and run it (no secret key needed), or use `npm run seed`. To reset later, click "Reset demo" in the app or run `select reset_demo();`. After changing `src/data/seed.ts`, regenerate the SQL with `npx tsx scripts/seed-sql.ts`.
+4. Load the data: paste `supabase/seed.sql` into the SQL Editor and run it (no secret key needed), or use `npm run seed`. To reset later, click "Reset demo" in the app (live site: open it with `?team` first) or run `select reset_demo();`. After changing `src/data/seed.ts`, regenerate the SQL with `npx tsx scripts/seed-sql.ts`.
 5. `npm run dev`. The header badge should say **Live · Supabase**.
 
 ## Deploy to Vercel

@@ -96,7 +96,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (cancelled) return;
       sourceRef.current = src;
       setSourceInfo({ kind: src.kind, label: src.label });
-      void reload();
+      // Bring the night up to date first (no-op unless it's been idle for an hour),
+      // then load. If catching up fails, load anyway.
+      void (src.catchUp?.() ?? Promise.resolve(0)).catch(() => 0).then(() => reload());
       // Live updates: refetch shortly after any change (several rows can change at once).
       unsubscribe = src.subscribe(() => {
         clearTimeout(timer);
@@ -104,6 +106,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
     }).catch((e) => setError(String(e)));
     return () => { cancelled = true; unsubscribe(); clearTimeout(timer); };
+  }, [reload]);
+
+  // While the app is on screen, tell the database every 5 minutes so it knows the
+  // night is still going; coming back to the tab after a long break catches up.
+  useEffect(() => {
+    const beat = () => {
+      const src = sourceRef.current;
+      if (!src?.catchUp || document.visibilityState !== 'visible') return;
+      src.catchUp().then((moved) => { if (moved > 0) void reload(); }).catch(() => {});
+    };
+    const id = setInterval(beat, 5 * 60_000);
+    document.addEventListener('visibilitychange', beat);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', beat); };
   }, [reload]);
 
   // The clock drives the countdowns, so tick every 30 seconds.

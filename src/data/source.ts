@@ -25,6 +25,9 @@ export interface DataSource {
   // Post a hand-off to the newsroom's Slack channel (Supabase + Slack only).
   postToSlack?(text: string): Promise<void>;
   subscribe(onChange: () => void): () => void;
+  // Keep the demo night current after a long break (Supabase only; see
+  // catch_up_clock() in supabase/schema.sql). Returns how many seconds it moved.
+  catchUp?(): Promise<number>;
   reset(): Promise<void>;
 }
 

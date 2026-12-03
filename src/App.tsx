@@ -5,6 +5,19 @@ import { HelloPage } from './pages/HelloPage';
 import { StylesPage } from './pages/StylesPage';
 import { Link, navigate, usePath } from './router';
 
+// On the live site, Reset demo wipes everyone's changes, including whatever a
+// grader just did, so it only shows for the team: open the site once with
+// ?team in the URL and this browser remembers it.
+const TEAM_KEY = 'newsroom-pulse-team';
+const TEAM = (() => {
+  try {
+    if (new URLSearchParams(window.location.search).has('team')) localStorage.setItem(TEAM_KEY, '1');
+    return localStorage.getItem(TEAM_KEY) === '1';
+  } catch {
+    return false;
+  }
+})();
+
 export function App() {
   const path = usePath();
   const { snap, error, source, reset, viewerId, setViewer } = useStore();
@@ -44,7 +57,7 @@ export function App() {
               {source.label}
             </span>
           )}
-          {source && (
+          {source && (source.kind === 'local' || TEAM) && (
             <button
               className="btn btn--ghost btn--small"
               onClick={() => {

@@ -308,3 +308,35 @@ begin
   alter publication supabase_realtime add table activity;
 exception when duplicate_object then null;
 end $$;
+
+-- The demo clock. The seed is "production night" with deadlines a few hours out,
+-- so left alone for a few days every story would read as days overdue. The app
+-- calls this when it opens and every few minutes while it's on screen. After a
+-- break of more than an hour it moves every time in the database forward by the
+-- length of the break, so the night picks up where it was left and nobody's
+-- changes are lost. Safe to run on an existing database.
+create or replace function catch_up_clock()
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  last timestamptz;
+  gap  interval;
+begin
+  perform pg_advisory_xact_lock(4120);  -- one caller at a time
+  select value::timestamptz into last from app_meta where key = 'clock';
+  if last is not null and now() - last > interval '1 hour' then
+    gap := now() - last;
+    update stories  set next_deadline = next_deadline + gap, publish_at = publish_at + gap where true;
+    update tasks    set due_at = due_at + gap where due_at is not null;
+    update handoffs set created_at = created_at + gap where true;
+    update activity set at = at + gap where true;
+  end if;
+  insert into app_meta (key, value) values ('clock', now()::text)
+  on conflict (key) do update set value = excluded.value;
+  return coalesce(extract(epoch from gap)::integer, 0);
+end;
+$$;
+grant execute on function catch_up_clock() to anon, authenticated;

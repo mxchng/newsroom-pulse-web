@@ -119,6 +119,12 @@ export function createSupabaseSource(url: string, anonKey: string): DataSource {
       return () => { void db.removeChannel(channel); };
     },
 
+    async catchUp() {
+      const { data, error } = await db.rpc('catch_up_clock');
+      if (error) throw new Error(error.message);
+      return Number(data) || 0;
+    },
+
     // Wipes the shared database and reloads tonight's seed (reset_demo() is
     // defined in supabase/seed.sql). Everyone connected sees the reset.
     async reset() {
