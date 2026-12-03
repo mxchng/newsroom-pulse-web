@@ -1,3 +1,4 @@
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 // Real backend: Supabase (hosted Postgres). Tables and the hand_off() function
 // are in supabase/schema.sql. Reads go straight to the tables; the only write
 // (a hand-off) goes through hand_off() so the stage change and the hand-off
@@ -6,6 +7,9 @@
 import { createClient } from '@supabase/supabase-js';
 import type { DataSource, HandoffInput } from './source';
 import type { Activity, Desk, Handoff, Person, Snapshot, Story, Task, TaskStatus } from './types';
+
+// Slack posting is on only when the Edge Function is deployed (see README).
+const SLACK_CHANNEL = import.meta.env.VITE_SLACK_CHANNEL as string | undefined;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Row = Record<string, any>;
@@ -80,12 +84,37 @@ export function createSupabaseSource(url: string, anonKey: string): DataSource {
       if (error) throw new Error(error.message);
     },
 
+    async saveTask(task: Task, byPersonId: string) {
+      const { error } = await db.rpc('save_task', {
+        p_task: {
+          id: task.id, story_id: task.storyId, type: task.type, label: task.label, weight: task.weight,
+          status: task.status, assignee_id: task.assigneeId, due_at: task.dueAt, depends_on: task.dependsOn,
+          blocked_reason: task.blockedReason,
+        },
+        p_by: byPersonId,
+      });
+      if (error) throw new Error(error.message);
+    },
+
+    async deleteTask(taskId: string, byPersonId: string) {
+      const { error } = await db.rpc('delete_task', { p_task_id: taskId, p_by: byPersonId });
+      if (error) throw new Error(error.message);
+    },
+
+    ...(SLACK_CHANNEL ? {
+      async postToSlack(text: string) {
+        const { error } = await db.functions.invoke('post-handoff', { body: { text } });
+        if (error) throw new Error(error.message);
+      },
+    } : {}),
+
     subscribe(onChange) {
       const channel = db
         .channel('newsroom-pulse')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, () => onChange())
         .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, () => onChange())
         .on('postgres_changes', { event: '*', schema: 'public', table: 'handoffs' }, () => onChange())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'activity' }, () => onChange())
         .subscribe();
       return () => { void db.removeChannel(channel); };
     },

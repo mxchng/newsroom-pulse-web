@@ -1,7 +1,13 @@
-// Editor-in-chief view: the whole newsroom on one screen.
-// Left: tonight's budget (draggable story cards, filter by desk and by status, i.e.
-// where the story is: reporting, desk edit, copy desk, ready) and staff load.
-// Middle: the Newsroom Map. Right: the story clipping or a person's panel, when one is open.
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
+// The newsroom on one screen, shaped by who is signed in (the demo logins):
+// - EIC / managing editor: tonight's budget and staff load, the whole floor.
+// - Desk heads (desk editors, photo editor, copy chief): "Requests" first, i.e.
+//   the work assigned to their people, from every desk; the floor lights up
+//   their desk and the strings coming in to it.
+// - Reporters, photographers, copy editors: "My work" first, with Accept / Can't
+//   do it / Mark done; the floor lights up their own stories.
+// Left: the rail (budget cards filter by desk and by status, i.e. where the story
+// is). Middle: the Newsroom Map. Right: the story clipping or a person's panel.
 // Stories can be dragged from the budget or straight off the floor; both go through
 // the same hand-off rules (lib/logic.ts canHandOff).
 
@@ -15,11 +21,11 @@ import { Clipping } from '../components/Clipping';
 import { PersonClipping } from '../components/PersonClipping';
 import { NewsroomMap, type StringMode } from '../components/NewsroomMap';
 import { StoryCard, StoryCardBody } from '../components/StoryCard';
-import { DeskFlag, Dropdown, LoadBar, StageFlag, TaskIcon, UrgencyChip } from '../components/ui';
-import { RuleError, useStore } from '../data/store';
-import type { Stage, Story, Task, TaskStatus } from '../data/types';
+import { DeskFlag, Dropdown, LoadBar, StageFlag, StatusFlag, TaskIcon, UrgencyChip } from '../components/ui';
+import { RuleError, useStore, type NewTaskInput } from '../data/store';
+import type { Person, Stage, Story, Task, TaskStatus } from '../data/types';
 import { STAGES, STATUS_LABEL } from '../data/types';
-import { canHandOff, hoursUntil, isBlocked, loadFor } from '../lib/logic';
+import { canHandOff, canSetStatus, hoursUntil, isBlocked, loadFor, roleOf, waitingOn } from '../lib/logic';
 import { navigate } from '../router';
 
 // When the phone dock is showing, it wins over the map columns underneath it.
@@ -49,10 +55,13 @@ const centreOnCursor: Modifier = ({ activatorEvent, draggingNodeRect, transform 
 };
 
 interface Toast { id: number; text: string; undo?: () => void; error?: boolean }
+type Tab = 'mine' | 'requests' | 'budget' | 'staff';
+const STATUS_ORDER: Record<TaskStatus, number> = { blocked: 0, todo: 1, active: 2, done: 3 };
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function EicView({ selectedId, selectedPersonId }: { selectedId: string | null; selectedPersonId: string | null }) {
-  const { snap, now, handOff, setTaskStatus } = useStore();
-  const [tab, setTab] = useState<'budget' | 'staff'>('budget');
+  const { snap, now, handOff, setTaskStatus, viewerId, assignTask, editTask, addTask, removeTask, restoreTasks, slack } = useStore();
+  const [tab, setTab] = useState<Tab>('budget');
   const [deskFilter, setDeskFilter] = useState<string | null>(null);
   const [stageFilter, setStageFilter] = useState<Stage | null>(null);
   const [hover, setHover] = useState<{ story: Story; rect: DOMRect } | null>(null);
@@ -77,6 +86,22 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
   }, []);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
+  // Who is signed in decides the starting point (see the note at the top).
+  const viewer = snap?.people.find((p) => p.id === viewerId);
+  const role = roleOf(viewer);
+  const viewerDesk = viewer?.deskId ?? null;
+  const viewerDeskIsPrint = !!snap?.desks.some((d) => d.id === viewerDesk && d.kind === 'print');
+  useEffect(() => {
+    setTab(role === 'staff' ? 'mine' : role === 'desk' ? 'requests' : 'budget');
+    setDeskFilter(role === 'desk' && viewerDeskIsPrint ? viewerDesk : null);
+    setStageFilter(null);
+  }, [viewerId, role, viewerDesk, viewerDeskIsPrint]);
+
+  // A failed Slack post shouldn't be silent (the hand-off itself is already saved).
+  useEffect(() => {
+    if (slack.notice && !slack.notice.ok) showToast({ text: slack.notice.text, error: true });
+  }, [slack.notice, showToast]);
+
   // Tooltips are pinned to the screen: drop the hover one when anything scrolls,
   // and re-measure the tap-preview one so it follows its page.
   const [, setScrollTick] = useState(0);
@@ -97,7 +122,7 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
       if (!h) return;
       const to = snap?.people.find((p) => p.id === h.toPersonId);
       showToast({
-        text: `${via}: ${story.slug} → ${STAGES.find((s) => s.id === toStage)?.label}${to ? ` (${to.name})` : ''}. Hand-off saved.`,
+        text: `${via}: ${story.slug} → ${STAGES.find((s) => s.id === toStage)?.label}${to ? ` (${to.name})` : ''}. Hand-off saved${slack.channel && slack.on ? `, posting in ${slack.channel}` : ''}.`,
         undo: () => {
           handOff(story.id, from)
             .then((back) => { if (back) showToast({ text: `Moved ${story.slug} back to ${STAGES.find((s) => s.id === from)?.label}.` }); })
@@ -108,7 +133,7 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
       if (e instanceof RuleError) showToast({ text: `Can't move ${story.slug} yet. ${e.message}`, error: true });
       else showToast({ text: `Couldn't save the hand-off: ${e instanceof Error ? e.message : e}`, error: true });
     }
-  }, [handOff, showToast, snap]);
+  }, [handOff, showToast, snap, slack.channel, slack.on]);
 
   const doSetStatus = useCallback(async (task: Task, status: TaskStatus) => {
     const from = task.status;
@@ -127,6 +152,59 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
     }
   }, [setTaskStatus, showToast]);
 
+  // Building the dependency web. Each shows what happened, with Undo.
+  const nameOf = useCallback((id: string) => snap?.people.find((p) => p.id === id)?.name ?? id, [snap]);
+  const undoWith = useCallback((fn: () => Promise<unknown>, done: string) => () => {
+    fn().then(() => showToast({ text: done })).catch((e) => showToast({ text: `Couldn't undo: ${errText(e)}`, error: true }));
+  }, [showToast]);
+
+  const doAssign = useCallback(async (task: Task, personId: string) => {
+    try {
+      const prev = await assignTask(task.id, personId);
+      showToast({
+        text: `${task.label} → ${nameOf(personId)}. Waiting for them to accept.`,
+        undo: undoWith(() => restoreTasks([prev]), `${task.label} is back with ${nameOf(prev.assigneeId)}.`),
+      });
+      return true;
+    } catch (e) {
+      showToast({ text: errText(e), error: true });
+      return false;
+    }
+  }, [assignTask, restoreTasks, nameOf, undoWith, showToast]);
+
+  const doEditTask = useCallback(async (task: Task, patch: Parameters<typeof editTask>[1], summary: string) => {
+    try {
+      const prev = await editTask(task.id, patch);
+      showToast({ text: summary, undo: undoWith(() => restoreTasks([prev]), `${task.label}: change undone.`) });
+      return true;
+    } catch (e) {
+      showToast({ text: errText(e), error: true });
+      return false;
+    }
+  }, [editTask, restoreTasks, undoWith, showToast]);
+
+  const doAddTask = useCallback(async (input: NewTaskInput) => {
+    try {
+      const t = await addTask(input);
+      showToast({ text: `Added “${t.label}” for ${nameOf(t.assigneeId)}. Waiting for them to accept.`, undo: undoWith(() => removeTask(t.id), `Removed “${t.label}”.`) });
+      return true;
+    } catch (e) {
+      showToast({ text: errText(e), error: true });
+      return false;
+    }
+  }, [addTask, removeTask, nameOf, undoWith, showToast]);
+
+  const doRemoveTask = useCallback(async (task: Task) => {
+    try {
+      const removed = await removeTask(task.id);
+      showToast({ text: `Removed “${task.label}”.`, undo: undoWith(() => restoreTasks(removed), `“${task.label}” is back.`) });
+      return true;
+    } catch (e) {
+      showToast({ text: errText(e), error: true });
+      return false;
+    }
+  }, [removeTask, restoreTasks, undoWith, showToast]);
+
   const printDesks = useMemo(() => (snap?.desks ?? []).filter((d) => d.kind === 'print').sort((a, b) => a.sort - b.sort), [snap]);
   const budget = useMemo(
     () => [...(snap?.stories ?? [])].sort((a, b) => a.nextDeadline.localeCompare(b.nextDeadline)),
@@ -144,6 +222,25 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
     .map((p) => ({ p, load: loadFor(p, snap.tasks) }))
     .sort((a, b) => b.load.ratio - a.load.ratio);
   const overCount = staff.filter((s) => s.load.state === 'over').length;
+
+  const canEdit = role !== 'staff';
+  const storyOf = (t: Task) => snap.stories.find((x) => x.id === t.storyId);
+  const deskName = (id: string) => snap.desks.find((d) => d.id === id)?.name ?? id;
+  const byStatus = (a: Task, b: Task) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.dueAt.localeCompare(b.dueAt);
+
+  // Desk heads: the work assigned to their desk's people, from every desk.
+  const deskPeople = new Set(snap.people.filter((p) => p.deskId === viewerDesk).map((p) => p.id));
+  const requests = role === 'desk' ? snap.tasks.filter((t) => t.status !== 'done' && deskPeople.has(t.assigneeId)).sort(byStatus) : [];
+  // Everyone else: their own tasks.
+  const mine = role === 'staff' ? snap.tasks.filter((t) => t.assigneeId === viewerId).sort(byStatus) : [];
+  const waitingForMe = mine.filter((t) => t.status === 'todo').length;
+  // What the floor lights up when nothing is selected: the desk head's desk and
+  // the strings coming in to it; for staff, their own stories (see personId below).
+  const lens = role === 'desk' && !selectedPerson ? {
+    storyIds: new Set(snap.stories.filter((x) => x.deskId === viewerDesk || requests.some((t) => t.storyId === x.id)).map((x) => x.id)),
+    personIds: deskPeople,
+  } : null;
+  const tabs: Tab[] = role === 'staff' ? ['mine', 'budget'] : role === 'desk' ? ['requests', 'budget', 'staff'] : ['budget', 'staff'];
 
   const open = (story: Story) => { setPreviewId(null); setHover(null); navigate(`/story/${story.id}`); };
   const openPerson = (id: string) => { setPreviewId(null); setHover(null); navigate(`/person/${id}`); };
@@ -170,18 +267,30 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
     // full height of the map, and the phone dock is fixed to the bottom).
     <DndContext sensors={sensors} collisionDetection={collision} autoScroll={false} onDragStart={onDragStart} onDragEnd={onDragEnd}
       onDragCancel={() => setActiveId(null)}>
-      <div className={`eic ${selected || selectedPerson ? 'has-clipping' : ''}`}>
+      <div className={`eic eic--${role} ${selected || selectedPerson ? 'has-clipping' : ''}`}>
         <section className="rail" aria-label="Tonight's budget">
           <div className="rail__tabs" role="tablist">
-            <button role="tab" aria-selected={tab === 'budget'} className={tab === 'budget' ? 'is-active' : ''} onClick={() => setTab('budget')}>
-              Budget <span className="rail__count">{snap.stories.length}</span>
-            </button>
-            <button role="tab" aria-selected={tab === 'staff'} className={tab === 'staff' ? 'is-active' : ''} onClick={() => setTab('staff')}>
-              Staff load {overCount > 0 && <span className="rail__count rail__count--alert">{overCount} over</span>}
-            </button>
+            {tabs.map((t) => (
+              <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'is-active' : ''} onClick={() => setTab(t)}>
+                {t === 'mine' && <>My work {waitingForMe > 0 && <span className="rail__count rail__count--alert">{waitingForMe} new</span>}</>}
+                {t === 'requests' && <>Requests <span className="rail__count">{requests.length}</span></>}
+                {t === 'budget' && <>Budget <span className="rail__count">{snap.stories.length}</span></>}
+                {t === 'staff' && <>Staff load {overCount > 0 && <span className="rail__count rail__count--alert">{overCount} over</span>}</>}
+              </button>
+            ))}
           </div>
 
-          {tab === 'budget' ? (
+          {tab === 'mine' && (
+            <MyWork viewer={viewer} tasks={mine} allTasks={snap.tasks} storyOf={storyOf} now={now} onOpen={open}
+              onSetStatus={(t, st) => void doSetStatus(t, st)}
+              onDecline={(t) => void doEditTask(t, { status: 'blocked', blockedReason: `${viewer?.name ?? 'They'} can’t take this one` },
+                `${t.label}: marked as can’t do. It shows as blocked so the desk can reassign it.`)} />
+          )}
+          {tab === 'requests' && (
+            <TaskList tasks={requests} storyOf={storyOf} deskName={deskName} nameOf={nameOf} viewerDesk={viewerDesk} now={now} onOpen={open}
+              empty={`Nothing is assigned to ${deskName(viewerDesk ?? '')} right now.`} />
+          )}
+          {tab === 'budget' && (
             <>
               <div className="filters" aria-label="Filter the budget">
                 <Dropdown
@@ -227,7 +336,8 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
                 ))}
               </div>
             </>
-          ) : (
+          )}
+          {tab === 'staff' && (
             <ul className="staff">
               {staff.map(({ p, load }) => (
                 <li key={p.id} className={`staff__row ${p.id === selectedPersonId ? 'is-selected' : ''}`} role="button" tabIndex={0}
@@ -257,6 +367,12 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
               <div>
                 <h1 className="main__title">Newsroom Map</h1>
               </div>
+              {slack.channel && (
+                <label className="slack-toggle" title="Also post every hand-off in the newsroom's Slack channel">
+                  <input type="checkbox" checked={slack.on} onChange={(e) => slack.setOn(e.target.checked)} />
+                  Post hand-offs in <strong>{slack.channel}</strong>
+                </label>
+              )}
               <div className="strings-toggle" role="group" aria-label="Which strings to show">
                 <span className="strings-toggle__label">Show strings</span>
                 {(['blocked', 'waiting', 'all'] as const).map((m) => (
@@ -281,7 +397,9 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
                 stories={snap.stories} desks={printDesks} tasks={snap.tasks} people={snap.people} now={now}
                 selectedId={selectedId} previewId={previewId}
                 focusId={hover?.story.id ?? previewId ?? selectedId}
-                personId={selectedPerson?.id ?? null}
+                personId={selectedPerson?.id ?? (role === 'staff' ? viewerId : null)}
+                lens={lens}
+                viewerId={viewerId}
                 stringMode={stringMode}
                 dragging={activeStory ? { deskId: activeStory.deskId, stage: activeStory.stage } : null}
                 dropCheck={dropCheck}
@@ -300,7 +418,9 @@ export function EicView({ selectedId, selectedPersonId }: { selectedId: string |
             tasks={snap.tasks} people={snap.people} handoffs={snap.handoffs} activity={snap.activity} now={now}
             onClose={() => navigate('/')}
             onHandOff={(story, stage) => void doHandOff(story, stage, 'Moved')}
-            onSetStatus={(task, status) => void doSetStatus(task, status)} />
+            onSetStatus={(task, status) => void doSetStatus(task, status)}
+            canEdit={canEdit} viewerId={viewerId}
+            onAssign={doAssign} onEditTask={doEditTask} onAddTask={doAddTask} onRemoveTask={doRemoveTask} />
         )}
         {selectedPerson && (
           <PersonClipping person={selectedPerson} desk={snap.desks.find((d) => d.id === selectedPerson.deskId)}
@@ -384,6 +504,119 @@ function DockTarget({ stage, label, current, enabled, refused }: { stage: Stage;
   return (
     <div ref={setNodeRef} className={`dock__target ${isOver ? 'is-over' : ''} ${current ? 'is-current' : ''} ${refused ? 'is-refused' : ''}`} data-stage={stage}>
       {label}
+    </div>
+  );
+}
+
+// ---- Desk heads: requests to their desk --------------------------------------------
+
+const GROUPS: { status: TaskStatus; title: string }[] = [
+  { status: 'blocked', title: 'Blocked' },
+  { status: 'todo', title: 'Waiting to be accepted' },
+  { status: 'active', title: 'In progress' },
+  { status: 'done', title: 'Done' },
+];
+
+function TaskList({ tasks, storyOf, deskName, nameOf, viewerDesk, now, onOpen, empty }: {
+  tasks: Task[]; storyOf: (t: Task) => Story | undefined; deskName: (id: string) => string; nameOf: (id: string) => string;
+  viewerDesk: string | null; now: number; onOpen: (s: Story) => void; empty: string;
+}) {
+  if (!tasks.length) return <p className="rail__empty">{empty}</p>;
+  return (
+    <div className="rail__list tasklist">
+      {GROUPS.map(({ status, title }) => {
+        const group = tasks.filter((t) => t.status === status);
+        if (!group.length) return null;
+        return (
+          <section key={status} className="tasklist__group" aria-label={title}>
+            <h3 className="tasklist__title">{title} <span className="rail__count">{group.length}</span></h3>
+            <ul>
+              {group.map((t) => {
+                const story = storyOf(t);
+                if (!story) return null;
+                return (
+                  <li key={t.id}>
+                    <button type="button" className={`req is-${t.status}`} onClick={() => onOpen(story)}>
+                      <span className="req__top">
+                        <TaskIcon type={t.type} size={14} />
+                        <span className="req__label">{t.label}</span>
+                        <StatusFlag status={t.status} />
+                      </span>
+                      <span className="req__meta">
+                        <span className="req__slug" style={{ color: `var(--desk-${story.deskId})` }}>{story.slug}</span>
+                        {story.deskId !== viewerDesk && <span> · from {deskName(story.deskId)}</span>}
+                        <span> · {nameOf(t.assigneeId)}</span>
+                        <UrgencyChip hours={hoursUntil(t.dueAt, now)} />
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---- Reporters, photographers, copy editors: their own work ---------------------
+
+function MyWork({ viewer, tasks, allTasks, storyOf, now, onOpen, onSetStatus, onDecline }: {
+  viewer: Person | undefined; tasks: Task[]; allTasks: Task[]; storyOf: (t: Task) => Story | undefined; now: number;
+  onOpen: (s: Story) => void; onSetStatus: (t: Task, s: TaskStatus) => void; onDecline: (t: Task) => void;
+}) {
+  if (!tasks.length) return <p className="rail__empty">Nothing assigned to {viewer?.name.split(' ')[0] ?? 'you'} tonight.</p>;
+  return (
+    <div className="rail__list tasklist">
+      {GROUPS.map(({ status, title }) => {
+        const group = tasks.filter((t) => t.status === status);
+        if (!group.length) return null;
+        return (
+          <section key={status} className="tasklist__group" aria-label={title}>
+            <h3 className="tasklist__title">{status === 'todo' ? 'Waiting for you to accept' : title} <span className="rail__count">{group.length}</span></h3>
+            <ul>
+              {group.map((t) => {
+                const story = storyOf(t);
+                if (!story) return null;
+                const start = canSetStatus(t, 'active', allTasks);
+                const finish = canSetStatus(t, 'done', allTasks);
+                const before = waitingOn(t, allTasks);
+                return (
+                  <li key={t.id} className={`mine is-${t.status}`}>
+                    <div className="req__top">
+                      <TaskIcon type={t.type} size={14} />
+                      <span className="req__label">{t.label}</span>
+                      <UrgencyChip hours={hoursUntil(t.dueAt, now)} />
+                    </div>
+                    <button type="button" className="mine__story" onClick={() => onOpen(story)}>
+                      <span className="req__slug" style={{ color: `var(--desk-${story.deskId})` }}>{story.slug}</span> · {story.headline}
+                    </button>
+                    {t.blockedReason && <div className="mine__why">{t.blockedReason}</div>}
+                    {before.length > 0 && t.status !== 'done' && <div className="mine__why mine__why--wait">After {before.map((b) => b.label).join(', ')}</div>}
+                    {t.status !== 'done' && (
+                      <div className="mine__actions">
+                        {t.status === 'todo' && (
+                          <>
+                            <button className="btn btn--small btn--ink" disabled={!start.ok} title={start.ok ? undefined : start.reason} onClick={() => onSetStatus(t, 'active')}>Accept</button>
+                            <button className="btn btn--small btn--ghost" onClick={() => onDecline(t)}>Can’t do it</button>
+                          </>
+                        )}
+                        {t.status === 'blocked' && (
+                          <button className="btn btn--small" disabled={!start.ok} title={start.ok ? undefined : start.reason} onClick={() => onSetStatus(t, 'active')}>I can do it now</button>
+                        )}
+                        {t.status === 'active' && (
+                          <button className="btn btn--small btn--ink" disabled={!finish.ok} title={finish.ok ? undefined : finish.reason} onClick={() => onSetStatus(t, 'done')}>Mark done</button>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
     </div>
   );
 }

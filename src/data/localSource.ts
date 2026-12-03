@@ -1,10 +1,12 @@
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 // Demo backend: keeps the seed data in this browser's localStorage so the app
 // works with no Supabase project. Hand-offs are saved the same way, and other
 // tabs on the same browser pick them up through the `storage` event.
 
+import { validateTask } from '../lib/logic';
 import { generateSeed } from './seed';
 import type { DataSource, HandoffInput } from './source';
-import type { Handoff, Snapshot, TaskStatus } from './types';
+import type { Handoff, Snapshot, Task, TaskStatus } from './types';
 
 const KEY = 'newsroom-pulse-demo-v3';
 const MAX_AGE_MS = 8 * 3600_000; // re-seed so deadlines always look like "tonight"
@@ -90,6 +92,32 @@ export function createLocalSource(): DataSource {
           storySlug: story?.slug ?? task.storyId, taskType: task.type, weight: task.weight, note: `marked done by ${byPersonId}`,
         });
       }
+      write(s);
+    },
+    async saveTask(task: Task, byPersonId: string) {
+      const s = current();
+      if (!s.snap.stories.some((x) => x.id === task.storyId)) throw new Error(`Story ${task.storyId} not found`);
+      // Same checks as save_task() in schema.sql.
+      const problem = validateTask(task, s.snap.tasks);
+      if (problem) throw new Error(problem);
+      const i = s.snap.tasks.findIndex((t) => t.id === task.id);
+      const prev = i >= 0 ? s.snap.tasks[i] : null;
+      if (i >= 0) s.snap.tasks[i] = { ...task };
+      else s.snap.tasks.push({ ...task });
+      if (!prev || prev.assigneeId !== task.assigneeId) {
+        const story = s.snap.stories.find((x) => x.id === task.storyId);
+        s.snap.activity.push({
+          id: `a-${newId()}`, at: new Date().toISOString(), personId: task.assigneeId, kind: 'assigned',
+          storySlug: story?.slug ?? task.storyId, taskType: task.type, weight: task.weight, note: `${task.label} · assigned by ${byPersonId}`,
+        });
+      }
+      write(s);
+    },
+    async deleteTask(taskId: string) {
+      const s = current();
+      s.snap.tasks = s.snap.tasks
+        .filter((t) => t.id !== taskId)
+        .map((t) => (t.dependsOn.includes(taskId) ? { ...t, dependsOn: t.dependsOn.filter((d) => d !== taskId) } : t));
       write(s);
     },
     subscribe(onChange) {

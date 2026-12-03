@@ -1,3 +1,4 @@
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 // Small building blocks used across the app and on /styles.
 
 import type { CSSProperties, ReactNode } from 'react';
@@ -183,6 +184,21 @@ export function Avatar({ name, deskId, size = 28 }: { name: string; deskId: stri
   return (
     <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.38, borderColor: `var(--desk-${deskId})` }}>
       {initials(name)}
+    </span>
+  );
+}
+
+// Points assigned per week, for the last 3 weeks (oldest first).
+export function WeekBars({ weeks, max }: { weeks: number[]; max: number }) {
+  return (
+    <span className="weeks">
+      {weeks.map((w, i) => (
+        <span key={i} className="weeks__col">
+          <span className="weeks__bar" style={{ height: `${(w / max) * 36}px` }} />
+          <span className="weeks__num">{w}</span>
+          <span className="weeks__label">{i === 2 ? 'This wk' : i === 1 ? 'Last wk' : '2 wks'}</span>
+        </span>
+      ))}
     </span>
   );
 }

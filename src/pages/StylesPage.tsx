@@ -1,3 +1,4 @@
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 // Requirement 2, "Hello styles": every item in the style guide on one page.
 // Values are read back from the CSS variables in styles/tokens.css, so this page
 // always shows what the app is actually using.

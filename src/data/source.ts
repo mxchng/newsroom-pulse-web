@@ -1,4 +1,5 @@
-import type { Handoff, Snapshot, Stage, TaskStatus } from './types';
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
+import type { Handoff, Snapshot, Stage, Task, TaskStatus } from './types';
 
 export interface HandoffInput {
   storyId: string;
@@ -16,6 +17,13 @@ export interface DataSource {
   load(): Promise<Snapshot>;
   handOff(input: HandoffInput): Promise<Handoff>;
   setTaskStatus(taskId: string, status: TaskStatus, byPersonId: string): Promise<void>;
+  // Add or change a task (assignee, weight, links, name). Logs an "assigned"
+  // activity when the assignee changes, which feeds everyone's history.
+  saveTask(task: Task, byPersonId: string): Promise<void>;
+  // Remove a task; tasks that waited on it stop waiting on it.
+  deleteTask(taskId: string, byPersonId: string): Promise<void>;
+  // Post a hand-off to the newsroom's Slack channel (Supabase + Slack only).
+  postToSlack?(text: string): Promise<void>;
   subscribe(onChange: () => void): () => void;
   reset(): Promise<void>;
 }

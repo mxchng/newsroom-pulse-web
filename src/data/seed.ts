@@ -1,3 +1,4 @@
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 // Seed data for one production night, plus 3 weeks of history.
 // Used two ways:
 //   1. In the browser when Supabase isn't configured (demo mode).

@@ -1,17 +1,21 @@
-import { useStore } from './data/store';
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
+import { DEMO_VIEWERS, useStore } from './data/store';
 import { EicView } from './pages/EicView';
 import { HelloPage } from './pages/HelloPage';
 import { StylesPage } from './pages/StylesPage';
-import { Link, usePath } from './router';
+import { Link, navigate, usePath } from './router';
 
 export function App() {
   const path = usePath();
-  const { snap, error, source, reset } = useStore();
+  const { snap, error, source, reset, viewerId, setViewer } = useStore();
   const storyMatch = path.match(/^\/story\/([^/]+)/);
   const personMatch = path.match(/^\/person\/([^/]+)/);
   const page = path === '/styles' ? 'styles' : path === '/hello' ? 'hello' : 'map';
   const today = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
-  const lena = snap?.people.find((p) => p.id === 'lena');
+  // Demo logins: switch who this device is signed in as (also ?as=taylor in the URL).
+  const viewers = [...new Set([...DEMO_VIEWERS, viewerId])]
+    .map((id) => snap?.people.find((p) => p.id === id))
+    .filter((p): p is NonNullable<typeof p> => !!p);
 
   return (
     <div className={`app app--${page}`}>
@@ -26,7 +30,15 @@ export function App() {
           <Link to="/hello" className={page === 'hello' ? 'is-active' : ''}>Hello</Link>
         </nav>
         <div className="masthead__who">
-          {lena && <span className="masthead__viewer">EIC view · {lena.name}</span>}
+          {viewers.length > 0 && (
+            <label className="viewer">
+              <span className="viewer__label">Signed in as</span>
+              <select className="viewer__select" value={viewerId}
+                onChange={(e) => { setViewer(e.target.value); navigate('/'); }}>
+                {viewers.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.role}</option>)}
+              </select>
+            </label>
+          )}
           {source && (
             <span className={`badge badge--${source.kind}`} title={source.kind === 'local' ? 'Supabase is not configured, so this uses seed data saved in your browser.' : 'Connected to Supabase'}>
               {source.label}

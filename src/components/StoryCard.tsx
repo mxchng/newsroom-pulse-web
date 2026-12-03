@@ -1,3 +1,4 @@
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 import { useDraggable } from '@dnd-kit/core';
 import type { Desk, Person, Story, Task } from '../data/types';
 import { STATUS_LABEL } from '../data/types';

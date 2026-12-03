@@ -1,6 +1,9 @@
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 // Dependency Web for one story: the story in the middle, its tasks around it,
 // and the people doing those tasks on the outside. Line thickness = task weight
-// (S/M/L), dashed red = blocked, arrows between tasks = "has to happen first".
+// (S/M/L), dashed red = blocked, arrows between tasks = "has to happen first",
+// and a "blocks N" tag on any task that other open tasks are waiting on. The task
+// being edited in the panel below is highlighted with its arrows.
 //
 // Task boxes are sized to their (wrapped) names, the rings grow only as far as
 // needed to keep boxes and people apart, every line starts and stops at the edge
@@ -8,7 +11,7 @@
 
 import type { Person, Story, Task } from '../data/types';
 import { STATUS_LABEL } from '../data/types';
-import { loadFor, initials } from '../lib/logic';
+import { blocksOf, loadFor, initials } from '../lib/logic';
 import { TaskGlyph, weightVar } from './ui';
 
 const STORY_R = 40;
@@ -97,6 +100,7 @@ interface Props {
   people: Person[];
   selectedPersonId: string | null;
   onSelectPerson: (id: string | null) => void;
+  focusTaskId?: string | null;
 }
 
 // Order the tasks around the ring so tasks that depend on each other sit next
@@ -129,7 +133,7 @@ function ringOrder(tasks: Task[]): Task[] {
 
 const STORY: Pt = { x: 0, y: 0 }; // everything is laid out around (0, 0), then cropped
 
-export function DependencyWeb({ story, storyTasks: unordered, allTasks, people, selectedPersonId, onSelectPerson }: Props) {
+export function DependencyWeb({ story, storyTasks: unordered, allTasks, people, selectedPersonId, onSelectPerson, focusTaskId = null }: Props) {
   const storyTasks = ringOrder(unordered);
   const n = storyTasks.length;
   const taskAngle = new Map<string, number>();
@@ -227,7 +231,7 @@ export function DependencyWeb({ story, storyTasks: unordered, allTasks, people, 
     }
     const a = boxEdge(from, best, 2);
     const b = boxEdge(to, best, 6);
-    return { key: `${depId}->${t.id}`, a, c: best, b };
+    return { key: `${depId}->${t.id}`, a, c: best, b, focus: depId === focusTaskId || t.id === focusTaskId };
   }));
 
   // ---- Crop to what's drawn.
@@ -276,7 +280,7 @@ export function DependencyWeb({ story, storyTasks: unordered, allTasks, people, 
 
       {/* task → task dependencies */}
       {deps.map((d) => (
-        <path key={d.key} d={`M${d.a.x} ${d.a.y} Q${d.c.x} ${d.c.y} ${d.b.x} ${d.b.y}`} className="web__dep" markerEnd="url(#web-arrow)" />
+        <path key={d.key} d={`M${d.a.x} ${d.a.y} Q${d.c.x} ${d.c.y} ${d.b.x} ${d.b.y}`} className={`web__dep ${d.focus ? 'is-focus' : ''}`} markerEnd="url(#web-arrow)" />
       ))}
 
       {/* story */}
@@ -299,8 +303,12 @@ export function DependencyWeb({ story, storyTasks: unordered, allTasks, people, 
         const lines = labels.get(t.id)!;
         const th = b.hh * 2;
         const statusY = 14 + lines.length * LINE_H + 5;
+        const blocks = blocksOf(t, allTasks).length;
+        const tag = `blocks ${blocks}`;
+        const tagW = 10 + tag.length * 4.9;
         return (
-          <g key={t.id} transform={`translate(${b.x - b.hw} ${b.y - b.hh})`} className={`web__task is-${t.status}`}>
+          <g key={t.id} transform={`translate(${b.x - b.hw} ${b.y - b.hh})`}
+            className={`web__task is-${t.status} ${t.id === focusTaskId ? 'is-focus' : ''} ${focusTaskId && t.id !== focusTaskId ? 'is-quiet' : ''}`}>
             <title>{`${t.label} · weight ${t.weight} · ${t.status}${t.blockedReason ? ` · ${t.blockedReason}` : ''}`}</title>
             <rect width={TW} height={th} rx={7} className="web__task-box" />
             <TaskGlyph type={t.type} x={16} y={th / 2} size={16} color={t.status === 'blocked' ? 'var(--blocked)' : 'var(--ink)'} />
@@ -312,6 +320,12 @@ export function DependencyWeb({ story, storyTasks: unordered, allTasks, people, 
               <circle key={i} cx={TW - 26 + i * 8} cy={statusY - 3} r={2.6}
                 className={i < ({ S: 1, M: 2, L: 3 } as const)[t.weight] ? 'web__pip is-on' : 'web__pip'} />
             ))}
+            {blocks > 0 && (
+              <g transform={`translate(${TW - 8 - tagW} -7)`} className="web__blocks">
+                <rect width={tagW} height={14} rx={7} className="web__blocks-pill" />
+                <text x={tagW / 2} y={10} className="web__blocks-text">{tag}</text>
+              </g>
+            )}
           </g>
         );
       })}

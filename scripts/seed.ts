@@ -1,3 +1,4 @@
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 // Fills Supabase with the same seed data the demo mode uses.
 // Usage:  SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... npm run seed
 // (or put both in .env.local). Wipes the tables first, so it doubles as a reset.

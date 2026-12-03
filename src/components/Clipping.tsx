@@ -1,13 +1,17 @@
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 // The sidebar: the story "pops off" the map as a newspaper clipping, with its
-// Dependency Web, tasks, and hand-off history.
+// Dependency Web, tasks, and hand-off history. Editors build the web here:
+// assign people, change weights, set what waits on what, add and remove tasks.
 
 import { useEffect, useState } from 'react';
-import type { Activity, Desk, Handoff, Person, Stage, Story, Task } from '../data/types';
+import type { NewTaskInput } from '../data/store';
+import type { Activity, Desk, Handoff, Person, Stage, Story, Task, Weight } from '../data/types';
 import { STAGES, TASK_LABEL } from '../data/types';
 import type { TaskStatus } from '../data/types';
-import { canHandOff, canSetStatus, hoursUntil, loadFor, nextStatus, timeAgo, waitingOn, weeklyPoints } from '../lib/logic';
+import { blocksOf, canHandOff, canSetStatus, hoursUntil, loadFor, nextStatus, timeAgo, waitingOn, weeklyPoints } from '../lib/logic';
 import { DependencyWeb } from './DependencyWeb';
-import { CloseIcon, DeskFlag, LoadBar, Pips, StageFlag, StatusFlag, TaskIcon, UrgencyChip } from './ui';
+import { AddTaskForm, AssignPicker, LinkEditor, WeightButton } from './TaskTools';
+import { CloseIcon, DeskFlag, LoadBar, Pips, StageFlag, StatusFlag, TaskIcon, UrgencyChip, WeekBars } from './ui';
 
 interface Props {
   story: Story;
@@ -20,11 +24,27 @@ interface Props {
   onClose: () => void;
   onHandOff: (story: Story, stage: Stage) => void;
   onSetStatus: (task: Task, status: TaskStatus) => void;
+  // Building the web (editors only). Each resolves true when it saved.
+  canEdit: boolean;
+  viewerId: string;
+  onAssign: (task: Task, personId: string) => Promise<boolean>;
+  onEditTask: (task: Task, patch: { weight?: Weight; dependsOn?: string[] }, summary: string) => Promise<boolean>;
+  onAddTask: (input: NewTaskInput) => Promise<boolean>;
+  onRemoveTask: (task: Task) => Promise<boolean>;
 }
 
-export function Clipping({ story, desk, tasks, people, handoffs, activity, now, onClose, onHandOff, onSetStatus }: Props) {
+type Tool = { taskId: string; tool: 'assign' | 'links' };
+
+export function Clipping({
+  story, desk, tasks, people, handoffs, activity, now, onClose, onHandOff, onSetStatus,
+  canEdit, viewerId, onAssign, onEditTask, onAddTask, onRemoveTask,
+}: Props) {
   const [personId, setPersonId] = useState<string | null>(null);
-  useEffect(() => setPersonId(null), [story.id]);
+  const [tool, setTool] = useState<Tool | null>(null);
+  const [adding, setAdding] = useState(false);
+  useEffect(() => { setPersonId(null); setTool(null); setAdding(false); }, [story.id]);
+  const toggle = (taskId: string, kind: Tool['tool']) =>
+    setTool((cur) => (cur?.taskId === taskId && cur.tool === kind ? null : { taskId, tool: kind }));
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -73,39 +93,98 @@ export function Clipping({ story, desk, tasks, people, handoffs, activity, now, 
 
         <h3 className="clipping__section">Dependency web</h3>
         <DependencyWeb story={story} storyTasks={storyTasks} allTasks={tasks} people={people}
-          selectedPersonId={personId} onSelectPerson={setPersonId} />
-        <p className="clipping__hint">Line thickness = task weight. Tap a person to see their workload.</p>
+          selectedPersonId={personId} onSelectPerson={setPersonId} focusTaskId={tool?.taskId ?? null} />
+        <p className="clipping__hint">
+          Line thickness = task weight; arrows = has to happen first. Tap a person to see their workload.
+          {canEdit && ' Build the web below: tap who has a task to reassign it, the dots to change its weight, ⋯ to change what it waits on.'}
+        </p>
+        {canEdit && (adding ? (
+          <AddTaskForm story={story} storyTasks={storyTasks} people={people} tasks={tasks}
+            onAdd={(input) => { void onAddTask(input).then((ok) => { if (ok) setAdding(false); }); }}
+            onCancel={() => setAdding(false)} />
+        ) : (
+          <button type="button" className="btn btn--ghost btn--small clipping__add" onClick={() => { setAdding(true); setTool(null); }}>
+            + Add a task
+          </button>
+        ))}
 
         {person && <PersonPanel person={person} tasks={tasks} activity={activity} now={now} onClose={() => setPersonId(null)} />}
 
         <h3 className="clipping__section">Tasks</h3>
         <ul className="clipping__tasks">
+          {storyTasks.length === 0 && <li className="clipping__hint">No tasks yet.{canEdit ? ' Add one above.' : ''}</li>}
           {storyTasks.map((t) => {
             const next = nextStatus(t);
             const check = canSetStatus(t, next.to, tasks);
             const before = waitingOn(t, tasks);
+            const blocks = blocksOf(t, tasks);
+            // Editors can act on any task; everyone else only on their own.
+            const mine = canEdit || t.assigneeId === viewerId;
+            const open = tool?.taskId === t.id ? tool.tool : null;
             return (
-              <li key={t.id} className={`ctask is-${t.status}`}>
-                <TaskIcon type={t.type} size={16} />
-                <div className="ctask__main">
+              <li key={t.id} className={`ctask is-${t.status} ${open ? 'is-open' : ''}`}>
+                <div className="ctask__line">
+                  <TaskIcon type={t.type} size={16} />
                   <div className="ctask__label">{t.label}</div>
-                  <div className="ctask__who">
-                    {TASK_LABEL[t.type]} · {name(t.assigneeId)}
-                    {before.length > 0 && <span className="ctask__after"> · after {before.map((b) => b.label).join(', ')}</span>}
-                  </div>
+                  <StatusFlag status={t.status} />
                 </div>
-                <Pips weight={t.weight} color={t.status === 'blocked' ? 'var(--blocked)' : 'var(--ink)'} />
-                <StatusFlag status={t.status} />
-                <button className="btn btn--small ctask__action" disabled={!check.ok}
-                  title={check.ok ? `${next.label}: ${t.label}` : check.reason}
-                  onClick={() => onSetStatus(t, next.to)}>
-                  {next.label}
-                </button>
+                <div className="ctask__line ctask__line--meta">
+                  <span className="ctask__who">
+                    {TASK_LABEL[t.type]} ·{' '}
+                    {canEdit && t.status !== 'done' ? (
+                      <button type="button" className="link ctask__assignee" aria-expanded={open === 'assign'}
+                        title="Reassign" onClick={() => toggle(t.id, 'assign')}>
+                        {name(t.assigneeId)}
+                      </button>
+                    ) : name(t.assigneeId)}
+                    {before.length > 0 && <span className="ctask__after"> · after {before.map((b) => b.label).join(', ')}</span>}
+                    {blocks.length > 0 && <span className="ctask__blocks"> · blocks {blocks.length}</span>}
+                  </span>
+                  {canEdit ? (
+                    <WeightButton task={t} onChange={(w) => { void onEditTask(t, { weight: w }, `${t.label}: weight ${t.weight} → ${w}.`); }} />
+                  ) : (
+                    <Pips weight={t.weight} color={t.status === 'blocked' ? 'var(--blocked)' : 'var(--ink)'} />
+                  )}
+                  {mine && (
+                    <button className="btn btn--small ctask__action" disabled={!check.ok}
+                      title={check.ok ? `${next.label}: ${t.label}` : check.reason}
+                      onClick={() => onSetStatus(t, next.to)}>
+                      {next.label}
+                    </button>
+                  )}
+                  {canEdit && (
+                    <button type="button" className={`icon-btn ctask__more ${open === 'links' ? 'is-on' : ''}`} aria-expanded={open === 'links'}
+                      aria-label={`Change what ${t.label} waits on, or remove it`} title="What it waits on · remove"
+                      onClick={() => toggle(t.id, 'links')}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+                    </button>
+                  )}
+                </div>
+                {open === 'assign' && (
+                  <AssignPicker task={t} story={story} people={people} tasks={tasks} activity={activity} now={now}
+                    onAssign={(pid) => { void onAssign(t, pid).then((ok) => { if (ok) setTool(null); }); }}
+                    onCancel={() => setTool(null)} />
+                )}
+                {open === 'links' && (
+                  <div className="ctask__tools">
+                    <LinkEditor task={t} storyTasks={storyTasks} tasks={tasks}
+                      onChange={(deps) => {
+                        const added = deps.find((d) => !t.dependsOn.includes(d));
+                        const removed = t.dependsOn.find((d) => !deps.includes(d));
+                        const label = (id?: string) => storyTasks.find((x) => x.id === id)?.label ?? 'a task';
+                        void onEditTask(t, { dependsOn: deps }, added ? `${t.label} now waits on ${label(added)}.` : `${t.label} no longer waits on ${label(removed)}.`);
+                      }} />
+                    <button type="button" className="btn btn--ghost btn--small ctask__remove"
+                      onClick={() => { void onRemoveTask(t).then((ok) => { if (ok) setTool(null); }); }}>
+                      Remove this task
+                    </button>
+                  </div>
+                )}
               </li>
             );
           })}
         </ul>
-        <p className="clipping__hint">A task can't start or finish until the tasks it depends on (the arrows above) are done.</p>
+        <p className="clipping__hint">A task can't start or finish until the tasks it waits on (the arrows above) are done.</p>
 
         <h3 className="clipping__section">Hand off</h3>
         <div className="clipping__handoff">
@@ -142,20 +221,6 @@ export function Clipping({ story, desk, tasks, people, handoffs, activity, now, 
         )}
       </div>
     </aside>
-  );
-}
-
-export function WeekBars({ weeks, max }: { weeks: number[]; max: number }) {
-  return (
-    <span className="weeks">
-      {weeks.map((w, i) => (
-        <span key={i} className="weeks__col">
-          <span className="weeks__bar" style={{ height: `${(w / max) * 36}px` }} />
-          <span className="weeks__num">{w}</span>
-          <span className="weeks__label">{i === 2 ? 'This wk' : i === 1 ? 'Last wk' : '2 wks'}</span>
-        </span>
-      ))}
-    </span>
   );
 }
 

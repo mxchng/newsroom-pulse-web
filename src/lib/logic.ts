@@ -1,3 +1,4 @@
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 // Pure helpers shared by the views. No React in here, so they're easy to test.
 
 import type { Person, Stage, Story, Task, TaskStatus, TaskType, Weight } from '../data/types';
@@ -157,6 +158,106 @@ export function nextStatus(task: Task): { to: TaskStatus; label: string } {
   if (task.status === 'active') return { to: 'done', label: 'Mark done' };
   if (task.status === 'blocked') return { to: 'active', label: 'Unblock' };
   return { to: 'active', label: 'Reopen' };
+}
+
+// ---- Building the dependency web: assigning, linking, weighing tasks -------------
+// Same rules on the server (save_task() in supabase/schema.sql) and in the demo
+// backend (localSource.ts), so the web can't get into a state the floor can't show.
+
+const refuse = (reason: string, short: string): Check => ({ ok: false, reason, short });
+
+// Sensible defaults so adding a task is one or two clicks, not a form.
+export const DEFAULT_WEIGHT: Record<TaskType, Weight> = { source: 'M', photo: 'M', factcheck: 'S', edit: 'M' };
+export const DEFAULT_LABEL: Record<TaskType, string> = {
+  source: 'Interview a source',
+  photo: 'Photo',
+  factcheck: 'Fact-check figures',
+  edit: 'First read',
+};
+
+// Open tasks that are waiting on this one ("blocks 2").
+export function blocksOf(task: Task, tasks: Task[]) {
+  return tasks.filter((t) => t.status !== 'done' && t.dependsOn.includes(task.id));
+}
+
+// Does `fromId` wait on `targetId`, directly or through other tasks?
+function waitsOn(fromId: string, targetId: string, tasks: Task[], seen = new Set<string>()): boolean {
+  if (fromId === targetId) return true;
+  if (seen.has(fromId)) return false;
+  seen.add(fromId);
+  const t = tasks.find((x) => x.id === fromId);
+  return !!t && t.dependsOn.some((d) => waitsOn(d, targetId, tasks, seen));
+}
+
+// Can `task` be made to wait on `dep`?
+export function canLink(task: Task, dep: Task, tasks: Task[], existing = false): Check {
+  if (dep.id === task.id) return refuse('A task can’t depend on itself.', 'Same task');
+  if (dep.storyId !== task.storyId) return refuse('Tasks can only depend on tasks in the same story.', 'Other story');
+  if (waitsOn(dep.id, task.id, tasks)) return refuse(`${dep.label} already waits on ${task.label}, so this would make a loop.`, 'Would loop');
+  // A link that was already there is kept even if the task has since started.
+  if (!existing && (task.status === 'active' || task.status === 'done') && dep.status !== 'done') {
+    return refuse(`${task.label} has already started, so it can’t wait on ${dep.label} now.`, 'Already started');
+  }
+  return { ok: true };
+}
+
+// The whole task, as it would be saved: every new link must pass canLink, and no
+// link may make a loop.
+export function validateTask(task: Task, tasks: Task[]): string | null {
+  if (!task.label.trim()) return 'Give the task a name.';
+  const prev = tasks.find((t) => t.id === task.id);
+  const world = [...tasks.filter((t) => t.id !== task.id), task];
+  for (const depId of task.dependsOn) {
+    const dep = world.find((t) => t.id === depId);
+    if (!dep) return 'It depends on a task that no longer exists.';
+    const check = canLink(task, dep, world, !!prev?.dependsOn.includes(depId));
+    if (!check.ok) return check.reason;
+  }
+  return null;
+}
+
+export function canAssign(task: Task, person: Person): Check {
+  if (task.status === 'done') return refuse(`${task.label} is already done.`, 'Done');
+  if (task.assigneeId === person.id) return refuse(`${person.name} already has this task.`, 'Has it');
+  return { ok: true };
+}
+
+// Load if a task of this weight were added: for the preview segment.
+export function loadWith(person: Person, tasks: Task[], weight: Weight) {
+  const now = loadFor(person, tasks);
+  const points = now.points + POINTS[weight];
+  const ratio = now.capacity > 0 ? points / now.capacity : 0;
+  const state: LoadState = ratio > 1 ? 'over' : ratio >= 0.8 ? 'near' : 'ok';
+  return { ...now, after: points, afterRatio: ratio, afterState: state };
+}
+
+// Who to offer for a task: the people whose job it is, least loaded first, then
+// everyone else who has a capacity.
+export function suggestAssignees(type: TaskType, story: Story, people: Person[], tasks: Task[]) {
+  const withLoad = people.filter((p) => p.capacity != null);
+  const fits = (p: Person) => {
+    if (type === 'photo') return p.deskId === 'multimedia';
+    if (type === 'source') return p.id === story.writerId || (!p.isStaff && p.deskId === story.deskId);
+    if (type === 'edit') return p.id === story.editorId || p.role === 'Managing editor' || (p.isStaff && p.deskId === story.deskId);
+    return p.deskId === 'copy' || p.id === story.editorId; // fact-check
+  };
+  const byLoad = (a: Person, b: Person) => loadFor(a, tasks).ratio - loadFor(b, tasks).ratio || a.name.localeCompare(b.name);
+  return {
+    suggested: withLoad.filter(fits).sort(byLoad),
+    others: withLoad.filter((p) => !fits(p)).sort(byLoad),
+  };
+}
+
+// ---- Who is looking ------------------------------------------------------------------
+// masthead: EIC and managing editor see the whole floor.
+// desk:     desk heads (desk editors, photo editor, copy chief) see their desk first,
+//           with the work coming in to their people from other desks.
+// staff:    reporters, photographers, copy editors start from their own work.
+export type ViewRole = 'masthead' | 'desk' | 'staff';
+export function roleOf(p: Person | undefined): ViewRole {
+  if (!p || p.role === 'Editor-in-chief' || p.role === 'Managing editor') return 'masthead';
+  if (p.isStaff && p.role !== 'Photographer' && p.role !== 'Copy editor') return 'desk';
+  return 'staff';
 }
 
 // Who has the story when it sits in a stage (where it is on the floor).

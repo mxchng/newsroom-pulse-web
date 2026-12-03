@@ -1,3 +1,4 @@
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 

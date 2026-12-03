@@ -1,3 +1,4 @@
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 // A person's panel: opens on the right when you click someone on the floor or
 // in Staff load, the same way a story opens. Shows their load tonight, what
 // they're working on (with the same status flags as the dependency web), the
@@ -7,8 +8,7 @@ import { useEffect } from 'react';
 import type { Activity, Desk, Person, Story, Task } from '../data/types';
 import { STAGES, TASK_STATUSES } from '../data/types';
 import { hoursUntil, loadFor, timeAgo, weeklyPoints } from '../lib/logic';
-import { WeekBars } from './Clipping';
-import { CloseIcon, DeskFlag, LoadBar, Pips, StatusFlag, TaskIcon, UrgencyChip } from './ui';
+import { CloseIcon, DeskFlag, LoadBar, Pips, StatusFlag, TaskIcon, UrgencyChip, WeekBars } from './ui';
 
 interface Props {
   person: Person;

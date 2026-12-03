@@ -1,3 +1,4 @@
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 // A very small router: four routes don't need a library.
 //   /            Newsroom Map (EIC view)
 //   /story/:id   same view with that story's clipping open

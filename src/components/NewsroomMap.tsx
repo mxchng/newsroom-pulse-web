@@ -1,3 +1,4 @@
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 // The Newsroom Map, drawn as the newsroom floor (same idea as the phone prototype).
 //
 // - Each Print desk is an island: reporters along the top, the desk editor at the
@@ -212,6 +213,9 @@ interface MapProps {
   previewId: string | null;
   focusId: string | null; // hovered / previewed / selected story: always show its strings
   personId: string | null; // selected person: light up their stories and strings
+  viewerId?: string; // who is signed in: their seat says "You"
+  // A desk head's desk: light up these stories and the strings to these people.
+  lens?: { storyIds: Set<string>; personIds: Set<string> } | null;
   stringMode: StringMode;
   dragging: { deskId: string; stage: Stage } | null;
   dropCheck: ((stage: Stage) => Check) | null; // the rules, for the story being dragged
@@ -223,20 +227,22 @@ interface MapProps {
 
 export function NewsroomMap(props: MapProps) {
   const { stories, desks, tasks, people, now, selectedId, focusId, personId, stringMode, dragging, dropCheck } = props;
+  const lens = props.lens ?? null;
   const seats = useMemo(() => seatMap(people), [people]);
   const placed = useMemo(() => layout(stories, tasks, now), [stories, tasks, now]);
   const zones = useMemo(() => dropZones(desks, people), [desks, people]);
   const allThreads = useMemo(() => threads(placed, tasks, people, seats), [placed, tasks, people, seats]);
   // A person's stories: the ones they wrote, edit, or have an open task on.
   const related = useMemo(() => {
-    if (!personId) return null;
+    if (!personId) return lens ? lens.storyIds : null;
     const ids = new Set<string>();
     for (const s of stories) if (s.writerId === personId || s.editorId === personId) ids.add(s.id);
     for (const t of tasks) if (t.assigneeId === personId && t.status !== 'done') ids.add(t.storyId);
     return ids;
-  }, [personId, stories, tasks]);
-  const isFocused = (th: Thread) => th.storyId === focusId || (!!personId && th.task.assigneeId === personId);
-  const anyFocus = !!focusId || !!personId;
+  }, [personId, stories, tasks, lens]);
+  const isFocused = (th: Thread) => th.storyId === focusId || (!!personId && th.task.assigneeId === personId)
+    || (!personId && !!lens && lens.personIds.has(th.task.assigneeId));
+  const anyFocus = !!focusId || !!personId || !!lens;
   // Always show the focused story's (or person's) strings; otherwise it depends on the toggle.
   const shown = allThreads.filter((th) =>
     isFocused(th) ||
@@ -332,7 +338,7 @@ export function NewsroomMap(props: MapProps) {
         {people.map((p) => {
           const at = seats.get(p.id);
           if (!at) return null;
-          return <Seat key={p.id} person={p} at={at} tasks={tasks} you={p.role === 'Editor-in-chief'}
+          return <Seat key={p.id} person={p} at={at} tasks={tasks} you={p.id === props.viewerId}
             selected={p.id === personId} dim={!!personId && p.id !== personId} onSelect={props.onSelectPerson} />;
         })}
 

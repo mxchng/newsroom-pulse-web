@@ -1,3 +1,4 @@
+-- Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 -- Newsroom Pulse schema. Paste into Supabase > SQL Editor and run once.
 -- Then fill it with `npm run seed`.
 
@@ -194,9 +195,104 @@ $$;
 
 grant execute on function set_task_status(text, text, text) to anon, authenticated;
 
+-- Add or change a task: assign someone, change its weight or name, or change what
+-- it waits on. Same rules as validateTask() in src/lib/logic.ts:
+--   * a task can only wait on other tasks in the same story, never on itself,
+--   * no loops (A waits on B waits on A),
+--   * a task that has started can't gain a new prerequisite that isn't done.
+-- Changing the assignee logs an "assigned" activity (their history and load).
+create or replace function save_task(p_task jsonb, p_by text)
+returns tasks
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  t tasks;
+  prev tasks;
+  deps text[];
+  new_deps text[];
+  slug text;
+begin
+  deps := coalesce(array(select jsonb_array_elements_text(coalesce(p_task->'depends_on', '[]'::jsonb))), '{}');
+  if coalesce(trim(p_task->>'label'), '') = '' then
+    raise exception 'Give the task a name';
+  end if;
+  if (p_task->>'id') = any(deps) then
+    raise exception 'A task can''t depend on itself';
+  end if;
+  if exists (
+    select 1 from unnest(deps) d
+    where not exists (select 1 from tasks x where x.id = d and x.story_id = p_task->>'story_id')
+  ) then
+    raise exception 'Tasks can only depend on tasks in the same story';
+  end if;
+  if exists (
+    with recursive up(id) as (
+      select unnest(deps)
+      union
+      select unnest(x.depends_on) from tasks x join up on x.id = up.id
+    )
+    select 1 from up where up.id = p_task->>'id'
+  ) then
+    raise exception 'That dependency would make a loop';
+  end if;
+
+  select * into prev from tasks where id = p_task->>'id' for update;
+  new_deps := array(select unnest(deps) except select unnest(coalesce(prev.depends_on, '{}')));
+  if (p_task->>'status') in ('active', 'done') and exists (
+    select 1 from tasks d where d.id = any(new_deps) and d.status <> 'done'
+  ) then
+    raise exception 'A task that has started can''t wait on an unfinished one';
+  end if;
+
+  insert into tasks (id, story_id, type, label, weight, status, assignee_id, due_at, depends_on, blocked_reason)
+  values (p_task->>'id', p_task->>'story_id', p_task->>'type', p_task->>'label', p_task->>'weight',
+          p_task->>'status', p_task->>'assignee_id', (p_task->>'due_at')::timestamptz, deps,
+          nullif(p_task->>'blocked_reason', ''))
+  on conflict (id) do update
+     set type = excluded.type, label = excluded.label, weight = excluded.weight, status = excluded.status,
+         assignee_id = excluded.assignee_id, due_at = excluded.due_at, depends_on = excluded.depends_on,
+         blocked_reason = excluded.blocked_reason
+  returning * into t;
+
+  if prev.id is null or prev.assignee_id is distinct from t.assignee_id then
+    select s.slug into slug from stories s where s.id = t.story_id;
+    insert into activity (at, person_id, kind, story_slug, task_type, weight, note)
+    values (now(), t.assignee_id, 'assigned', slug, t.type, t.weight, t.label || ' · assigned by ' || p_by);
+  end if;
+
+  return t;
+end;
+$$;
+
+grant execute on function save_task(jsonb, text) to anon, authenticated;
+
+-- Remove a task. Tasks that waited on it stop waiting on it.
+create or replace function delete_task(p_task_id text, p_by text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update tasks set depends_on = array_remove(depends_on, p_task_id) where p_task_id = any(depends_on);
+  delete from tasks where id = p_task_id;
+end;
+$$;
+
+grant execute on function delete_task(text, text) to anon, authenticated;
+
 -- Live updates (used to keep several open browsers in sync).
 do $$
 begin
   alter publication supabase_realtime add table stories, tasks, handoffs;
+exception when duplicate_object then null;
+end $$;
+
+-- Activity too, so someone's history updates on every screen when they're assigned.
+do $$
+begin
+  alter publication supabase_realtime add table activity;
 exception when duplicate_object then null;
 end $$;

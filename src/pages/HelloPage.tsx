@@ -1,3 +1,4 @@
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 // Requirement 1: "Hello world" read from the database, to prove the frontend,
 // database and hosting are connected.
 

@@ -1,3 +1,4 @@
+// Written with Claude (Anthropic) from the Newsroom Pulse team’s prompts; reviewed and tested by the team. See README › AI attribution.
 // Shared data shapes. The Supabase tables in supabase/schema.sql use the same
 // fields in snake_case.
 
